@@ -1,0 +1,41 @@
+# Données personnelles : jamais dans git
+data/
+Library*.xml
+Biblioth*.xml
+
+# Fichiers audio
+*.mp3
+*.aif
+*.aiff
+*.flac
+*.wav
+*.m4a
+*.ogg
+# Exception : les sons synthétiques d'une demi-seconde qui servent aux tests automatiques.
+!SillonCore/Tests/SillonCoreTests/Fixtures/*
+
+# Bases de données
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# macOS
+.DS_Store
+
+# Réglages locaux et copies de travail de Claude Code
+.claude/settings.local.json
+.claude/worktrees/
+
+# Xcode et Swift : fichiers générés et réglages personnels
+xcuserdata/
+DerivedData/
+.build/
+.swiftpm/
+
+# Les builds à installer ou à mettre en ligne
+dist/
+
+# Vidéos et montages de promotion
+promo/
