@@ -17,16 +17,23 @@ final class PlayerModel {
     /// Le moteur audio n'est créé qu'à la première lecture : rien à payer tant qu'on n'écoute pas.
     @ObservationIgnored private var engine: AudioEngine?
     @ObservationIgnored private var deck: Deck?
+    /// Le morceau confié d'avance à la platine pour suivre sans blanc (voir `prepareFollowing`), ou `nil`.
+    /// `silenced` : trop tard pour le retirer quand « Arrêter après ce morceau » a été armé, son son a été rendu muet.
+    @ObservationIgnored private var following: (row: Int64, url: URL, start: TimeInterval?, end: TimeInterval?, silenced: Bool)?
 
     private(set) var queue = PlayQueue()
+    /// La playlist affichée quand la file a été lancée depuis sa liste : un morceau qu'on en retire quitte aussi la file.
+    @ObservationIgnored private var queuePlaylist: Playlist.ID?
     /// Le morceau chargé dans le lecteur, `nil` si le lecteur est vide.
     private(set) var current: Track?
     private(set) var isPlaying = false
     private(set) var cover: NSImage?
-    /// La forme d'onde du morceau en cours, s'il a été analysé.
+    /// La forme d'onde du morceau en cours, s'il a été analysé : celle du passage joué, quand un début ou une fin sont choisis.
     private(set) var waveform: Waveform?
     /// Change quand la position saute (nouveau morceau, déplacement), pour redessiner la barre même en pause.
     private(set) var positionVersion = 0
+    /// « Arrêter après ce morceau » (menu Commandes, clic droit sur le morceau en cours).
+    private(set) var stopAfter = StopAfterTrack()
 
     // MARK: Visualiseur
 
@@ -36,6 +43,10 @@ final class PlayerModel {
     }
     /// La fenêtre du visualiseur est ouverte.
     var isVisualizerWindowOpen = false
+    /// La fenêtre du mini lecteur est ouverte : le mini visualiseur de la colonne de gauche se cache alors.
+    var isMiniPlayerOpen = false
+    /// Le mini lecteur a été ouvert parce que la fenêtre principale a été fermée pendant la lecture : le fermer la rouvre.
+    @ObservationIgnored var miniPlayerReplacesMain = false
     /// Une platine du mixeur joue : le visualiseur s'anime aussi pour elle (même sortie, même mesure du son).
     var isMixPlaying = false
     /// La fenêtre du visualiseur doit passer en plein écran dès qu'elle s'ouvre (bouton du mini visualiseur).
@@ -78,6 +89,38 @@ final class PlayerModel {
         for band in EQBand.allCases { deck.setGain(EQKnob.gain(at: eqPositions[band.rawValue]), for: band) }
     }
 
+    // MARK: Égaliseur graphique
+
+    /// L'égaliseur graphique à dix bandes (sa fenêtre, menu Présentation), retenu d'un lancement à l'autre.
+    /// Il s'ajoute aux potards du dépliant, qui ne changent pas.
+    var graphicEQ = PlayerModel.stored(GraphicEQSettings.self, key: "graphicEQ") ?? GraphicEQSettings(isOn: false) {
+        didSet {
+            deck?.setGraphicEQ(graphicEQ)
+            PlayerModel.store(graphicEQ, key: "graphicEQ")
+        }
+    }
+    /// Le préréglage choisi, tant qu'aucun curseur n'a bougé depuis (`nil` : réglage à la main).
+    var graphicEQPreset = UserDefaults.standard.string(forKey: "graphicEQPreset") {
+        didSet { UserDefaults.standard.set(graphicEQPreset, forKey: "graphicEQPreset") }
+    }
+    /// Les préréglages enregistrés par le propriétaire.
+    var graphicEQPresets = PlayerModel.stored(GraphicEQUserPresets.self, key: "graphicEQPresets") ?? GraphicEQUserPresets() {
+        didSet { PlayerModel.store(graphicEQPresets, key: "graphicEQPresets") }
+    }
+
+    /// Le pré-ampli qui s'applique vraiment : celui choisi, baissé de la plus forte hausse.
+    var effectiveGraphicPreamp: Float {
+        deck?.effectivePreamp(of: graphicEQ) ?? graphicEQ.effectivePreamp(sampleRate: 44_100)
+    }
+
+    private static func stored<Value: Decodable>(_ type: Value.Type, key: String) -> Value? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    private static func store(_ value: some Encodable, key: String) {
+        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) }
+    }
+
     /// Volume de 0 à 1, retenu d'un lancement à l'autre.
     var volume: Float = UserDefaults.standard.object(forKey: "volume") == nil ? 1 : UserDefaults.standard.float(forKey: "volume") {
         didSet {
@@ -91,6 +134,7 @@ final class PlayerModel {
         didSet {
             queue.setShuffled(isShuffled)
             UserDefaults.standard.set(isShuffled, forKey: "shuffle")
+            prepareFollowing()
         }
     }
 
@@ -99,6 +143,7 @@ final class PlayerModel {
         didSet {
             queue.repeatMode = repeatMode
             UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeatMode")
+            prepareFollowing()
         }
     }
 
@@ -123,13 +168,13 @@ final class PlayerModel {
         self.catalog = catalog
         self.artwork = artwork
 
-        // La barre d'espace met en pause ou relance quand on est dans une liste. Un tableau
+        // La barre d'espace met en pause ou relance quand on est dans une liste (lecteur vide : lance la sélection). Un tableau
         // garde les touches sans modificateur pour lui : le raccourci du menu n'y arrive pas.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, current != nil, event.charactersIgnoringModifiers == " ",
+            guard let self, event.charactersIgnoringModifiers == " ",
                   event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
-                  NSApp.keyWindow?.firstResponder is NSTableView else { return event }
-            togglePlayPause()
+                  NSApp.keyWindow?.firstResponder is NSTableView, !TrackTableView.isTypingTitle(event) else { return event }
+            if let library { library.playOrPause() } else { togglePlayPause() }
             return nil
         }
         listenToMediaKeys()
@@ -137,19 +182,39 @@ final class PlayerModel {
 
     /// Le numéro de ligne (dans le catalogue) du morceau chargé.
     var currentRow: Int64? { current == nil ? nil : queue.current }
-    var position: TimeInterval { deck?.position ?? 0 }
-    var duration: TimeInterval { deck?.duration ?? 0 }
+    /// La position et la durée du passage joué : avec un début et une fin choisis (fenêtre d'infos), la barre
+    /// de temps et « À l'écoute » comptent depuis le début choisi, jusqu'à la fin choisie.
+    var position: TimeInterval { deck.map { $0.position - $0.playStart } ?? 0 }
+    var duration: TimeInterval { deck.map { $0.playEnd - $0.playStart } ?? 0 }
 
     // MARK: - Commandes
 
     /// Lit la liste `rows` à partir de son morceau `index` : la suite de la liste devient la file d'attente.
     func play(_ rows: [Int64], at index: Int) {
+        stopAfter.trackChangedByHand()
         var newQueue = makeQueue()
         newQueue.start(rows, at: index)
         // Un morceau grisé ne se lit pas, et ne coupe pas ce qui joue.
-        guard let row = newQueue.current, load(row) else { return NSSound.beep() }
+        guard let row = newQueue.current else { return NSSound.beep() }
+        guard load(row) else {
+            NSSound.beep()
+            // Grisé, son disque est débranché et ça se voit ; un fichier présent mais abîmé, non : on le dit.
+            if let stored = try? catalog.tracks(rows: [row])[row], library?.url(for: stored.file) != nil {
+                library?.notice = LibraryModel.Notice(title: String(localized: "Morceau illisible"),
+                                                      message: String(localized: "Ce fichier ne se lit pas."))
+            }
+            return
+        }
         queue = newQueue
+        if case .playlist(let id) = library?.selection, library?.rows == rows { queuePlaylist = id } else { queuePlaylist = nil }
         resume()
+    }
+
+    /// La playlist `id` a perdu ces morceaux (une place par élément) : si la file vient d'elle, ils la quittent aussi.
+    func playlistLost(_ rows: [Int64], from id: Playlist.ID) {
+        guard id == queuePlaylist, !rows.isEmpty else { return }
+        queue.removeFromSource(rows)
+        prepareFollowing()
     }
 
     /// Lit la liste dans un ordre aléatoire : l'aléatoire s'allume, et le premier morceau est tiré au sort.
@@ -172,6 +237,7 @@ final class PlayerModel {
 
     func next() {
         guard let row = currentRow else { return }
+        stopAfter.trackChangedByHand()
         // Même règle qu'iTunes : passer un morceau entre 2 et 20 secondes compte comme un saut.
         if (2...20).contains(position) {
             try? catalog.recordSkip(row: row)
@@ -181,6 +247,7 @@ final class PlayerModel {
 
     func previous() {
         guard current != nil else { return }
+        stopAfter.trackChangedByHand()
         // Au-delà des premières secondes, « précédent » revient au début du morceau.
         if position <= 3 {
             while let row = queue.goBack() {
@@ -190,15 +257,24 @@ final class PlayerModel {
         seek(to: 0)
     }
 
+    /// `time` : compté depuis le début du passage joué, comme `position`.
     func seek(to time: TimeInterval) {
-        deck?.seek(to: time)
+        deck?.seek(to: time + (deck?.playStart ?? 0))
         positionVersion += 1
+        // Déplacé tout au bout en pleine lecture : la platine n'a plus rien à jouer et ne signale pas de fin.
+        // Le morceau est fini : on passe à la suite comme à sa fin, sans compter d'écoute.
+        if isPlaying, let deck, !deck.isPlaying {
+            return playFollowing(naturalEnd: true, starts: !stopAfter.trackFinished())
+        }
         updateNowPlaying()
     }
 
     func stop() {
+        stopAfter.trackChangedByHand()
         deck?.unload()
+        following = nil
         queue = makeQueue()
+        queuePlaylist = nil
         current = nil
         cover = nil
         waveform = nil
@@ -211,29 +287,39 @@ final class PlayerModel {
 
     /// « Lire ensuite » : ces morceaux passent juste après celui en cours.
     func playNext(_ rows: [Int64]) {
+        // Une file vide repart de ces morceaux seuls : elle ne vient plus d'aucune playlist.
+        if queue.current == nil { queuePlaylist = nil }
         queue.playNext(rows)
         startIfIdle()
+        prepareFollowing()
     }
 
     func addToQueue(_ rows: [Int64]) {
+        // Une file vide repart de ces morceaux seuls : elle ne vient plus d'aucune playlist.
+        if queue.current == nil { queuePlaylist = nil }
         queue.append(rows)
         startIfIdle()
+        prepareFollowing()
     }
 
     func removeUpcoming() {
         queue.removeUpcoming()
+        prepareFollowing()
     }
 
     func moveUpcoming(from source: IndexSet, to destination: Int) {
         queue.moveUpcoming(from: source, to: destination)
+        prepareFollowing()
     }
 
     func removeUpcoming(at offsets: IndexSet) {
         queue.removeUpcoming(at: offsets)
+        prepareFollowing()
     }
 
     /// Passe directement au morceau placé `offset` rangs après le suivant.
     func jump(toUpcoming offset: Int) {
+        stopAfter.trackChangedByHand()
         for _ in 0..<offset { queue.advance() }
         playFollowing()
     }
@@ -245,6 +331,14 @@ final class PlayerModel {
         return rows.compactMap { tracks[$0]?.track }
     }
 
+    /// Arme ou désarme « Arrêter après ce morceau ». Sans morceau chargé, il n'y a rien à arrêter.
+    func toggleStopAfterCurrent() {
+        guard current != nil else { return }
+        stopAfter.toggle()
+        // Armé, le suivant se chargera en pause : rien à enchaîner. Désarmé, il se prépare de nouveau.
+        prepareFollowing()
+    }
+
     // MARK: - Rouages
 
     private func resume() {
@@ -252,6 +346,7 @@ final class PlayerModel {
         deck?.play()
         isPlaying = true
         updateNowPlaying()
+        prepareFollowing()
     }
 
     /// Une file qui vient de naître (rien ne jouait) démarre toute seule.
@@ -262,14 +357,21 @@ final class PlayerModel {
 
     /// Avance dans la file jusqu'au prochain morceau lisible ; s'il n'y en a plus, le lecteur se vide.
     /// `naturalEnd` : le morceau vient de finir tout seul (« répéter un morceau » le rejoue).
-    private func playFollowing(naturalEnd: Bool = false) {
+    /// `starts` faux : le suivant est seulement chargé, en pause à son début (« Arrêter après ce morceau »).
+    private func playFollowing(naturalEnd: Bool = false, starts: Bool = true) {
         // Aucun disque branché : inutile de parcourir toute la file.
         if library?.availableLocations.isEmpty == false {
             // « Tout répéter » reboucle : on s'arrête après un tour complet de morceaux illisibles.
             var attempts = queue.items.count
             var replaysSame = naturalEnd
             while attempts > 0, let row = queue.advance(naturalEnd: replaysSame) {
-                if load(row) { return resume() }
+                if load(row) {
+                    guard starts else {
+                        updateNowPlaying()
+                        return prepareFollowing()
+                    }
+                    return resume()
+                }
                 replaysSame = false
                 attempts -= 1
             }
@@ -278,11 +380,94 @@ final class PlayerModel {
     }
 
     private func trackFinished() {
+        // Le morceau préparé n'a pas pris la suite (la platine l'a oublié) : il se charge comme d'habitude.
+        following = nil
         if let row = currentRow {
             try? catalog.recordPlay(row: row)
             library?.countersChanged()
         }
-        playFollowing(naturalEnd: true)
+        // « Arrêter après ce morceau » : le suivant attend, chargé, et la file reste entière (`stop` la viderait).
+        // S'il n'y a pas de suivant, le lecteur se vide comme d'habitude.
+        playFollowing(naturalEnd: true, starts: !stopAfter.trackFinished())
+    }
+
+    // MARK: - Lecture sans blanc
+
+    /// Confie d'avance à la platine le morceau qui suivra une fin naturelle (répétition, aléatoire, « lire ensuite »
+    /// et bout de la file compris), pour qu'elle l'enchaîne sans blanc s'il a le même format (`GaplessJoin`).
+    /// Appelé à chaque départ et à chaque changement de ce qui suit : l'ancien est alors retiré, le nouveau préparé.
+    /// Si le retrait arrive trop tard (le son de l'ancien est déjà programmé), il jouera : `trackChanged` remettra
+    /// la file d'accord, comme si le changement avait été fait juste après le raccord.
+    /// Aussi rappelé quand les infos d'un morceau changent : son début ou sa fin choisis font partie de ce qui est préparé.
+    func prepareFollowing() {
+        guard let deck else { return }
+        let wanted = current == nil ? nil : queue.followingOnNaturalEnd(stopAfter: stopAfter).flatMap { row in
+            (try? catalog.tracks(rows: [row])[row]).flatMap { stored in
+                library?.url(for: stored.file).map { (row: row, url: $0, track: stored.track) }
+            }
+        }
+        if let following, let wanted, following.row == wanted.row, following.url == wanted.url,
+           following.start == wanted.track.startTime, following.end == wanted.track.stopTime { return }
+        if following != nil {
+            guard deck.cancelFollowing() else {
+                // Trop tard pour le retirer : armé, « Arrêter après ce morceau » le rend muet (il ne s'entendra pas).
+                if wanted == nil, stopAfter.isArmed, following?.silenced == false, deck.silenceFollowing() {
+                    following?.silenced = true
+                }
+                return
+            }
+            following = nil
+        }
+        guard let wanted, deck.prepareFollowing(wanted.url, start: wanted.track.startTime, end: wanted.track.stopTime) else { return }
+        following = (wanted.row, wanted.url, wanted.track.startTime, wanted.track.stopTime, false)
+    }
+
+    /// Le morceau préparé a pris la suite sans blanc : son premier échantillon vient de sortir. La file avance
+    /// comme à une fin naturelle (compteur d'écoutes et dernière écoute du morceau fini), puis tout ce qui montre
+    /// le morceau en cours le suit. Le son joue déjà : ni chargement, ni relance.
+    private func trackChanged() {
+        guard let joined = following else { return }
+        following = nil
+        // « Arrêter après ce morceau » armé trop tard pour retirer le suivant : il s'arrête dès son début, chargé en pause.
+        // Avant tout travail de catalogue ou d'affichage, pour que le suivant ne s'entende pas plus que nécessaire.
+        let stops = stopAfter.trackFinished()
+        if stops || joined.silenced, let deck {
+            deck.pause()
+            deck.seek(to: deck.playStart)
+            // Rendu muet puis « Arrêter après » désarmé : il repart de son début, après un court blanc.
+            if stops { isPlaying = false } else { deck.play() }
+        }
+        if let row = currentRow {
+            try? catalog.recordPlay(row: row)
+            library?.countersChanged()
+        }
+        queue.advance(toJoined: joined.row)
+        if let stored = try? catalog.tracks(rows: [joined.row])[joined.row] {
+            show(stored, row: joined.row, url: joined.url)
+        }
+        positionVersion += 1
+        updateNowPlaying()
+        prepareFollowing()
+    }
+
+    /// Relit les infos du morceau en cours (titre, artiste… viennent peut-être d'être modifiés), sans le recharger.
+    func refreshInfo() {
+        guard let row = currentRow, let track = try? catalog.tracks(rows: [row])[row]?.track, track != current else { return }
+        let boundsChanged = track.startTime != current?.startTime || track.stopTime != current?.stopTime
+        current = track
+        if boundsChanged { reloadBounds(of: row) }
+        updateNowPlaying()
+    }
+
+    /// Le début ou la fin du morceau en cours viennent de changer (⌘I) : la platine les reprend tout de suite,
+    /// en lecture ou en pause comme avant, au même endroit du fichier s'il est dans le nouveau passage (sinon à son début).
+    private func reloadBounds(of row: Int64) {
+        guard let filePosition = deck?.position else { return }
+        let wasPlaying = isPlaying
+        guard load(row), let deck else { return }
+        if filePosition >= deck.playStart, filePosition < deck.playEnd { deck.seek(to: filePosition) }
+        positionVersion += 1
+        if wasPlaying { resume() } else { prepareFollowing() }
     }
 
     /// Relit la pochette du morceau en cours (elle vient peut-être d'être remplacée).
@@ -307,27 +492,41 @@ final class PlayerModel {
         guard let stored = try? catalog.tracks(rows: [row])[row],
               let url = library?.url(for: stored.file) else { return false }
         do {
-            try readyDeck().load(url)
+            // Le début et la fin choisis : seul le lecteur les suit ; la platine ignore des bornes impossibles.
+            try readyDeck().load(url, start: stored.track.startTime, end: stored.track.stopTime)
         } catch {
             return false
         }
+        // La platine a oublié le morceau préparé en chargeant celui-ci.
+        following = nil
         isPlaying = false
         positionVersion += 1
+        show(stored, row: row, url: url)
+        return true
+    }
+
+    /// Montre `stored` comme morceau en cours : pochette, forme d'onde, ligne en surbrillance.
+    private func show(_ stored: StoredTrack, row: Int64, url: URL) {
         if current?.id != stored.track.id {
             cover = nil
             loadCover(of: stored.track, file: url)
         }
         current = stored.track
         // `row` plutôt que `currentRow` : quand on lance une liste, la file d'attente n'est remplacée qu'après.
-        waveform = try? catalog.waveform(row: row)
+        waveform = playedPart(of: try? catalog.waveform(row: row))
         // Pas encore analysé : il passe devant les autres, pour que sa forme d'onde apparaisse vite.
         if waveform == nil { library?.analyzeNow(row) }
-        return true
     }
 
     /// Relit la forme d'onde du morceau en cours (au chargement, ou quand son analyse vient de finir).
     func loadWaveform() {
-        waveform = currentRow.flatMap { try? catalog.waveform(row: $0) }
+        waveform = playedPart(of: currentRow.flatMap { try? catalog.waveform(row: $0) })
+    }
+
+    /// La partie de la forme d'onde que le lecteur joue (tout le morceau, sans début ni fin choisis).
+    private func playedPart(of waveform: Waveform?) -> Waveform? {
+        guard let waveform, let deck, deck.playRange != nil, deck.duration > 0 else { return waveform }
+        return waveform.cropped(from: deck.playStart / deck.duration, to: deck.playEnd / deck.duration)
     }
 
     // MARK: - Touches du clavier et centre de contrôle
@@ -397,9 +596,11 @@ final class PlayerModel {
         engine.volume = volume
         let deck = engine.makeDeck()
         deck.onFinished = { [weak self] in self?.trackFinished() }
+        deck.onTrackChanged = { [weak self] in self?.trackChanged() }
         self.engine = engine
         self.deck = deck
         applyEqualizer()
+        deck.setGraphicEQ(graphicEQ)
         // Mesuré dès la première lecture, visualiseur ouvert ou non : le spectrogramme de l'égaliseur montre
         // les dernières secondes dès qu'on l'ouvre. Le coût est infime, et nul à l'arrêt (le moteur ne tourne pas).
         engine.startMetering()

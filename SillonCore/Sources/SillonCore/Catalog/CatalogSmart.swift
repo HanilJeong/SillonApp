@@ -46,17 +46,21 @@ public struct SmartCondition: Codable, Hashable, Sendable {
         case title, artist, album, genre, comments, year, bpm, key, rating, playCount
         case dateAdded, lastPlayed, duration, format, bitRate, quality
         case label, catalogNumber, country
+        case remixer, featuring, mixName
         case sampleRate, bitDepth, composer, grouping
+        /// Le cœur (« J'adore » d'iTunes et de Musique) : est aimé, ou ne l'est pas.
+        case loved
 
-        public enum Kind: Sendable { case text, number, date, key, quality }
+        public enum Kind: Sendable { case text, number, date, key, quality, flag }
 
         public var kind: Kind {
             switch self {
-            case .title, .artist, .album, .genre, .comments, .format, .label, .catalogNumber, .country, .composer, .grouping: .text
+            case .title, .artist, .album, .genre, .comments, .format, .label, .catalogNumber, .country, .composer, .grouping, .remixer, .featuring, .mixName: .text
             case .year, .bpm, .rating, .playCount, .duration, .bitRate, .sampleRate, .bitDepth: .number
             case .dateAdded, .lastPlayed: .date
             case .key: .key
             case .quality: .quality
+            case .loved: .flag
             }
         }
 
@@ -68,6 +72,7 @@ public struct SmartCondition: Codable, Hashable, Sendable {
             case .date: [.inLast, .notInLast]
             case .key: [.is, .isNot, .compatibleWith]
             case .quality: [.hasIssue, .hasNoIssue]
+            case .flag: [.is, .isNot]
             }
         }
     }
@@ -152,10 +157,14 @@ extension SmartCondition {
         case .label: "COALESCE(track.label, '')"
         case .catalogNumber: "COALESCE(track.catalogNumber, '')"
         case .country: "COALESCE(track.country, '')"
+        case .remixer: "COALESCE(track.remixer, '')"
+        case .featuring: "COALESCE(track.featuring, '')"
+        case .mixName: "COALESCE(track.mixName, '')"
         case .sampleRate: Self.analysis(Catalog.qualityField("sampleRate"))
         case .bitDepth: Self.analysis(Catalog.qualityField("bitDepth"))
         case .composer: "COALESCE(track.composer, '')"
         case .grouping: "COALESCE(track.grouping, '')"
+        case .loved: "track.isLoved"
         }
     }
 
@@ -194,6 +203,10 @@ extension SmartCondition {
         case (.key, .compatibleWith):
             let keys = MusicalKey(index: keyIndex).map(Self.compatibleKeys(with:)) ?? []
             return ("\(column) IN (\(keys.map { String($0.index) }.joined(separator: ",")))", [])
+
+        // « est aimé » / « n'est pas aimé » : pas de valeur à donner.
+        case (.flag, .is): return ("\(column) = 1", [])
+        case (.flag, .isNot): return ("\(column) = 0", [])
 
         case (.quality, .hasIssue):
             if let issue = QualityReport.Issue(rawValue: text) { return ("(\(column) & \(issue.bit)) <> 0", []) }

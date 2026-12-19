@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "SillonCore",
     defaultLocalization: "fr",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v14)],
     products: [
         .library(name: "SillonCore", targets: ["SillonCore"]),
     ],

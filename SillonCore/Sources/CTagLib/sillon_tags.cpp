@@ -1,5 +1,6 @@
 #include "ctaglib.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -23,7 +24,9 @@
 #include "mpcfile.h"
 #include "mpegfile.h"
 #include "opusfile.h"
+#include "popularimeterframe.h"
 #include "textidentificationframe.h"
+#include "unsynchronizedlyricsframe.h"
 #include "vorbisfile.h"
 #include "wavfile.h"
 #include "wavpackfile.h"
@@ -45,6 +48,9 @@ String numberAndTotal(int n, int total) {
     if (n <= 0) return String();
     return String(std::to_string(n) + (total > 0 ? "/" + std::to_string(total) : ""));
 }
+
+/// Le BPM en entier, comme l'attendent les logiciels DJ (vide s'il n'y en a pas).
+String bpmText(double bpm) { return bpm > 0 ? String(std::to_string(static_cast<int>(std::lround(bpm)))) : String(); }
 
 /// Faux si le fichier porte déjà cette année : sa date, parfois plus précise, n'est alors pas touchée.
 bool yearChanged(const Tag *tag, const SillonTags &t) {
@@ -71,7 +77,73 @@ void removeCustomFrames(ID3v2::Tag *tag, const char *name, const char *otherName
     }
 }
 
+/// Remplace le cadre personnalisé (TXXX) `name`, quelle que soit sa casse ; une valeur vide le retire.
+void setCustomFrame(ID3v2::Tag *tag, const String &name, const String &value) {
+    const String upper = name.upper();
+    const auto custom = tag->frameList("TXXX");
+    for (auto *frame : custom) {
+        auto *user = dynamic_cast<ID3v2::UserTextIdentificationFrame *>(frame);
+        if (user && user->description().upper() == upper) tag->removeFrame(frame);
+    }
+    if (value.isEmpty()) return;
+    auto *frame = new ID3v2::UserTextIdentificationFrame(String::UTF16);
+    frame->setDescription(name);
+    frame->setText(value);
+    tag->addFrame(frame);
+}
+
+/// Les infos DJ et les champs de la 1.2, communs à tous les fichiers à tags ID3.
+void writeID3v2Extras(ID3v2::Tag *tag, const SillonTags &t) {
+    if (t.fields & SILLON_BPM) setFrame(tag, "TBPM", bpmText(t.bpm));
+    if (t.fields & SILLON_KEY) setFrame(tag, "TKEY", text(t.key));
+    if (t.fields & SILLON_REMIXER) setFrame(tag, "TPE4", text(t.remixer));
+    if (t.fields & SILLON_MIX_NAME) setFrame(tag, "TIT3", text(t.mixName));
+    if (t.fields & SILLON_FEATURING) setCustomFrame(tag, "FEATURING", text(t.featuring));
+    if (t.fields & SILLON_LOVED) setCustomFrame(tag, "LOVED", t.isLoved ? String("1") : String());
+    if (t.fields & SILLON_RATING) {
+        // La note de Sillon est le cadre POPM sans adresse (0, 51… 255 pour 0 à 5) ; ceux des autres logiciels restent.
+        ID3v2::PopularimeterFrame *ours = nullptr;
+        for (auto *frame : tag->frameList("POPM")) {
+            auto *popm = dynamic_cast<ID3v2::PopularimeterFrame *>(frame);
+            if (popm && popm->email().isEmpty()) { ours = popm; break; }
+        }
+        const int rating = t.rating < 0 ? 0 : (t.rating > 5 ? 5 : t.rating);
+        if (rating == 0) {
+            if (ours) tag->removeFrame(ours);
+        } else {
+            if (!ours) { ours = new ID3v2::PopularimeterFrame(); tag->addFrame(ours); }
+            ours->setRating(rating * 51);
+        }
+    }
+    if (t.fields & SILLON_LYRICS) {
+        // Les paroles sont le premier cadre USLT sans description, celui que Sillon lit : il garde sa langue.
+        // Les autres (une traduction, des paroles d'un autre logiciel) restent.
+        ID3v2::UnsynchronizedLyricsFrame *ours = nullptr;
+        for (auto *frame : tag->frameList("USLT")) {
+            auto *uslt = dynamic_cast<ID3v2::UnsynchronizedLyricsFrame *>(frame);
+            if (uslt && uslt->description().isEmpty()) { ours = uslt; break; }
+        }
+        if (!filled(t.lyrics)) {
+            if (ours) tag->removeFrame(ours);
+        } else {
+            if (!ours) {
+                ours = new ID3v2::UnsynchronizedLyricsFrame(String::UTF16);
+                ours->setLanguage("eng");
+                tag->addFrame(ours);
+            }
+            ours->setTextEncoding(String::UTF16);
+            ours->setText(text(t.lyrics));
+        }
+    }
+    if (t.fields & SILLON_CUSTOM) {
+        for (int i = 0; i < t.customCount; i++) {
+            if (filled(t.customNames[i])) setCustomFrame(tag, text(t.customNames[i]), text(t.customValues[i]));
+        }
+    }
+}
+
 void writeID3v2(ID3v2::Tag *tag, const SillonTags &t) {
+    writeID3v2Extras(tag, t);
     if (t.fields & SILLON_TITLE) setFrame(tag, "TIT2", text(t.title));
     if (t.fields & SILLON_ARTIST) setFrame(tag, "TPE1", text(t.artist));
     if (t.fields & SILLON_ALBUM_ARTIST) setFrame(tag, "TPE2", text(t.albumArtist));
@@ -161,26 +233,16 @@ bool writeAIFF(const char *path, const SillonTags &t) {
     return file.save(ID3v2::v3);
 }
 
-/// Vrai si le bloc INFO d'un WAV ne contient que du texte ordinaire. TagLib abîmerait le reste
-/// en le réécrivant : Traktor y range ses données (« NITR »), qui ne sont pas du texte.
-bool isPlainText(const RIFF::Info::Tag *info) {
-    for (const auto &[id, value] : info->fieldListMap()) {
-        if (id.isEmpty() || id[0] != 'I' || value.isEmpty()) return false;
-    }
-    return true;
-}
-
 bool writeWAV(const char *path, const SillonTags &t) {
     RIFF::WAV::File file(path);
     if (!isAudio(file)) return false;
+    // Un WAV qui n'a qu'un bloc INFO reçoit un bloc ID3, que les logiciels lisent en premier : il part des infos du
+    // bloc INFO, sinon le titre et l'album disparaîtraient pour eux.
+    if (!file.hasID3v2Tag() && file.hasInfoTag()) file.ID3v2Tag()->setProperties(file.InfoTag()->properties());
     writeID3v2(file.ID3v2Tag(), t);
-    // Le bloc INFO est tenu à jour s'il existe déjà et qu'on peut le réécrire sans rien perdre.
-    // Sinon il reste tel quel, à l'octet près : c'est le bloc ID3 qui porte les infos à jour.
-    int tags = RIFF::WAV::File::ID3v2;
-    if (file.hasInfoTag() && isPlainText(file.InfoTag())) {
-        writeBasic(file.InfoTag(), t);
-        tags |= RIFF::WAV::File::Info;
-    }
+    // Le bloc INFO, que rekordbox lit seul, est écrit ensuite par Sillon lui-même (`WAVInfo`, en Swift) : TagLib
+    // abîmerait les données que Traktor y range (« NITR »).
+    const int tags = RIFF::WAV::File::ID3v2;
     return file.save(static_cast<RIFF::WAV::File::TagTypes>(tags), RIFF::WAV::File::StripNone, ID3v2::v3);
 }
 
@@ -250,6 +312,23 @@ bool writeM4A(const char *path, const SillonTags &t) {
     set(SILLON_COMPILATION, "cpil", t.isCompilation ? MP4::Item(true) : MP4::Item());
     set(SILLON_LABEL, "----:com.apple.iTunes:LABEL", textItem(text(t.label)));
     set(SILLON_CATALOG, "----:com.apple.iTunes:CATALOGNUMBER", textItem(text(t.catalogNumber)));
+    set(SILLON_BPM, "tmpo", t.bpm > 0 ? MP4::Item(static_cast<int>(std::lround(t.bpm))) : MP4::Item());
+    set(SILLON_KEY, "----:com.apple.iTunes:initialkey", textItem(text(t.key)));
+    set(SILLON_REMIXER, "----:com.apple.iTunes:REMIXER", textItem(text(t.remixer)));
+    set(SILLON_MIX_NAME, "----:com.apple.iTunes:SUBTITLE", textItem(text(t.mixName)));
+    set(SILLON_FEATURING, "----:com.apple.iTunes:FEATURING", textItem(text(t.featuring)));
+    set(SILLON_LYRICS, "\251lyr", textItem(text(t.lyrics)));
+    set(SILLON_RATING, "----:com.apple.iTunes:RATING", textItem(t.rating > 0 ? number(t.rating * 20) : String()));
+    set(SILLON_LOVED, "----:com.apple.iTunes:LOVED", textItem(t.isLoved ? String("1") : String()));
+    if (t.fields & SILLON_CUSTOM) {
+        for (int i = 0; i < t.customCount; i++) {
+            if (!filled(t.customNames[i])) continue;
+            const String key = "----:com.apple.iTunes:" + text(t.customNames[i]);
+            factory.willChange(key.toCString(true));
+            const String value = text(t.customValues[i]);
+            if (value.isEmpty()) tag->removeItem(key); else tag->setItem(key, MP4::Item(StringList(value)));
+        }
+    }
     return file.save();
 }
 
@@ -284,6 +363,23 @@ void writeXiph(Ogg::XiphComment *tag, const SillonTags &t) {
     set(SILLON_COMPILATION, "COMPILATION", t.isCompilation ? String("1") : String());
     set(SILLON_LABEL, "LABEL", text(t.label));
     set(SILLON_CATALOG, "CATALOGNUMBER", text(t.catalogNumber));
+    set(SILLON_BPM, "BPM", bpmText(t.bpm));
+    set(SILLON_KEY, "INITIALKEY", text(t.key));
+    set(SILLON_REMIXER, "REMIXER", text(t.remixer));
+    set(SILLON_MIX_NAME, "SUBTITLE", text(t.mixName));
+    set(SILLON_FEATURING, "FEATURING", text(t.featuring));
+    set(SILLON_LYRICS, "LYRICS", text(t.lyrics));
+    set(SILLON_RATING, "RATING", t.rating > 0 ? number(t.rating * 20) : String());
+    set(SILLON_LOVED, "LOVED", t.isLoved ? String("1") : String());
+    if (t.fields & SILLON_CUSTOM) {
+        for (int i = 0; i < t.customCount; i++) {
+            if (!filled(t.customNames[i])) continue;
+            const String key = text(t.customNames[i]).upper();
+            tag->removeFields(key);
+            const String value = text(t.customValues[i]);
+            if (!value.isEmpty()) tag->addField(key, value, true);
+        }
+    }
 }
 
 bool writeFLAC(const char *path, const SillonTags &t) {
@@ -342,6 +438,22 @@ bool writeAPE(const char *path, const SillonTags &t) {
     set(SILLON_COMPILATION, "Compilation", t.isCompilation ? String("1") : String());
     set(SILLON_LABEL, "Label", text(t.label));
     set(SILLON_CATALOG, "CatalogNumber", text(t.catalogNumber));
+    set(SILLON_BPM, "BPM", bpmText(t.bpm));
+    set(SILLON_KEY, "INITIALKEY", text(t.key));
+    set(SILLON_REMIXER, "REMIXER", text(t.remixer));
+    set(SILLON_MIX_NAME, "SUBTITLE", text(t.mixName));
+    set(SILLON_FEATURING, "FEATURING", text(t.featuring));
+    set(SILLON_LYRICS, "LYRICS", text(t.lyrics));
+    set(SILLON_RATING, "RATING", t.rating > 0 ? number(t.rating * 20) : String());
+    set(SILLON_LOVED, "LOVED", t.isLoved ? String("1") : String());
+    if (t.fields & SILLON_CUSTOM) {
+        for (int i = 0; i < t.customCount; i++) {
+            if (!filled(t.customNames[i])) continue;
+            const String key = text(t.customNames[i]);
+            tag->removeItem(key);
+            if (filled(t.customValues[i])) tag->addValue(key, text(t.customValues[i]), true);
+        }
+    }
     return file.save();
 }
 
@@ -384,6 +496,13 @@ bool writeWMA(const char *path, const SillonTags &t) {
     set(SILLON_COMPILATION, "WM/IsCompilation", t.isCompilation ? String("1") : String());
     set(SILLON_LABEL, "WM/Publisher", text(t.label));
     set(SILLON_CATALOG, "WM/CatalogNo", text(t.catalogNumber));
+    // Les noms que Windows et TagLib connaissent. La note, le cœur, les invités et les champs à soi n'en ont pas :
+    // ils restent dans le catalogue.
+    set(SILLON_BPM, "WM/BeatsPerMinute", bpmText(t.bpm));
+    set(SILLON_KEY, "WM/InitialKey", text(t.key));
+    set(SILLON_REMIXER, "WM/ModifiedBy", text(t.remixer));
+    set(SILLON_MIX_NAME, "WM/SubTitle", text(t.mixName));
+    set(SILLON_LYRICS, "WM/Lyrics", text(t.lyrics));
     return file.save();
 }
 
@@ -602,6 +721,60 @@ extern "C" unsigned char *sillon_read_cover(const char *path, SillonFormat forma
         case SILLON_DSF: return readCover<DSF::File>(path, length);
     }
     return nullptr;
+}
+
+namespace {
+
+/// La note du cadre POPM de Sillon (sans adresse), ou à défaut du premier : 0 à 255, -1 s'il n'y en a pas.
+int popmRating(ID3v2::Tag *tag) {
+    if (!tag) return -1;
+    int first = -1;
+    for (auto *frame : tag->frameList("POPM")) {
+        auto *popm = dynamic_cast<ID3v2::PopularimeterFrame *>(frame);
+        if (!popm) continue;
+        if (popm->email().isEmpty()) return popm->rating();
+        if (first < 0) first = popm->rating();
+    }
+    return first;
+}
+
+template <typename F>
+bool readProperties(F &file, PropertyMap &properties) {
+    if (!file.isValid()) return false;
+    properties = file.properties();
+    return true;
+}
+
+}  // namespace
+
+extern "C" char *sillon_read_properties(const char *path, SillonFormat format) {
+    PropertyMap properties;
+    int popm = -1;
+    bool readable = false;
+    switch (format) {
+        case SILLON_MP3: { MPEG::File f(path); readable = readProperties(f, properties); if (readable) popm = popmRating(f.ID3v2Tag()); break; }
+        case SILLON_AIFF: { RIFF::AIFF::File f(path); readable = readProperties(f, properties); if (readable) popm = popmRating(f.tag()); break; }
+        case SILLON_WAV: { RIFF::WAV::File f(path); readable = readProperties(f, properties); if (readable && f.hasID3v2Tag()) popm = popmRating(f.ID3v2Tag()); break; }
+        case SILLON_DSF: { DSF::File f(path); readable = readProperties(f, properties); if (readable) popm = popmRating(f.tag()); break; }
+        case SILLON_M4A: { MP4::File f(path); readable = readProperties(f, properties); break; }
+        case SILLON_FLAC: { FLAC::File f(path); readable = readProperties(f, properties); break; }
+        case SILLON_OGG: { Ogg::Vorbis::File f(path); readable = readProperties(f, properties); break; }
+        case SILLON_OPUS: { Ogg::Opus::File f(path); readable = readProperties(f, properties); break; }
+        case SILLON_WMA: { ASF::File f(path); readable = readProperties(f, properties); break; }
+        case SILLON_APE: { APE::File f(path); readable = readProperties(f, properties); break; }
+        case SILLON_WAVPACK: { WavPack::File f(path); readable = readProperties(f, properties); break; }
+        case SILLON_MUSEPACK: { MPC::File f(path); readable = readProperties(f, properties); break; }
+    }
+    if (!readable) return nullptr;
+    std::string out;
+    for (const auto &[key, values] : properties) {
+        if (values.isEmpty()) continue;
+        out += key.to8Bit(true) + "\x1F" + values.front().to8Bit(true) + "\x1E";
+    }
+    if (popm >= 0) out += "POPM\x1F" + std::to_string(popm) + "\x1E";
+    char *result = static_cast<char *>(std::malloc(out.size() + 1));
+    if (result) std::memcpy(result, out.c_str(), out.size() + 1);
+    return result;
 }
 
 extern "C" int sillon_write_tags(const char *path, SillonFormat format, const SillonTags *tags) {

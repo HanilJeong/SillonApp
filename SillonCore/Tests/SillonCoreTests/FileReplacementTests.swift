@@ -53,7 +53,7 @@ struct FileReplacementTests {
     func replace(_ rows: [Int64], with file: URL, convertForCDJ: Bool = false) async throws -> FileReference {
         var used = try catalog.usedPaths(in: location.id)
         return try await FileReplacement.replace(rows: rows, with: file, convertForCDJ: convertForCDJ, into: library,
-                                                 location: location, catalog: catalog, locations: locations, usedPaths: &used)
+                                                 location: location, catalog: catalog, locations: locations, usedPaths: &used).file
     }
 
     // MARK: - Correspondances
@@ -133,6 +133,62 @@ struct FileReplacementTests {
         // L'ancien fichier attend dans l'archive.
         #expect(!sandbox.exists("Disque/Sillon/Musique/Artiste inconnu/Album inconnu/Un.m4a"))
         #expect(sandbox.exists("Disque/Sillon/Archive/Artiste inconnu/Album inconnu/Un.m4a"))
+        // Le registre dit où retrouver l'ancien fichier.
+        let line = try #require(try catalog.history(row: row).first { $0.kind == .replaced })
+        #expect(line.detail["archive"] == "Archive/Artiste inconnu/Album inconnu/Un.m4a")
+    }
+
+    @Test func leRegistreDonneLeVraiNomDeLAncienFichierQuandLArchiveEnADejaUnDeCeNom() async throws {
+        let row = try await addTrack(try writeSound("Avant/Un.m4a"))
+        // Un fichier du même nom attend déjà dans l'archive (un remplacement plus ancien).
+        let taken = library.appending(path: "Archive/Artiste inconnu/Album inconnu/Un.m4a")
+        try FileManager.default.createDirectory(at: taken.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("ancien".utf8).write(to: taken)
+
+        _ = try await replace([row], with: try writeSound("Achats/Un.wav"))
+
+        #expect(try Data(contentsOf: taken) == Data("ancien".utf8))
+        #expect(sandbox.exists("Disque/Sillon/Archive/Artiste inconnu/Album inconnu/Un 2.m4a"))
+        let line = try #require(try catalog.history(row: row).first { $0.kind == .replaced })
+        #expect(line.detail["archive"] == "Archive/Artiste inconnu/Album inconnu/Un 2.m4a")
+    }
+
+    @Test func chaqueAncienFichierAUneArchiveEtUnRegistreJuste() async throws {
+        let first = try await addTrack(try writeSound("Avant/Un.m4a"))
+        // Un doublon qui a son propre fichier, d'un autre nom.
+        let other = try writeSound("Avant/Autre/Deux.m4a")
+        let stored = FileReference(locationID: location.id, path: "Musique/Autre/Deux.m4a")
+        try FileManager.default.createDirectory(at: library.appending(path: "Musique/Autre"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: other, to: library.appending(path: stored.path))
+        let second = try catalog.add(Track(title: "Un"), file: stored)
+
+        _ = try await replace([first, second], with: try writeSound("Achats/Un.wav"))
+
+        let archives = try [first, second].map { row in
+            try #require(try catalog.history(row: row).first { $0.kind == .replaced }?.detail["archive"])
+        }
+        #expect(archives[0] == "Archive/Artiste inconnu/Album inconnu/Un.m4a" && archives[1] == "Archive/Autre/Deux.m4a")
+        for archive in archives { #expect(sandbox.exists("Disque/Sillon/" + archive)) }
+    }
+
+    @Test func unAncienFichierQuiNePeutPasPartirALArchiveNEstPasAnnonceCommeRange() async throws {
+        let row = try await addTrack(try writeSound("Avant/Un.m4a"))
+        let old = try #require(try catalog.tracks(rows: [row])[row]?.file)
+        // Un fichier à la place du dossier de l'archive : le déplacement échoue.
+        try FileManager.default.createDirectory(at: library.appending(path: "Archive"), withIntermediateDirectories: true)
+        try Data().write(to: library.appending(path: "Archive/Artiste inconnu"))
+
+        // Le morceau est remplacé quand même : l'ancien fichier reste à sa place, et le résultat le dit.
+        var used = try catalog.usedPaths(in: location.id)
+        let result = try await FileReplacement.replace(rows: [row], with: try writeSound("Achats/Un.wav"), convertForCDJ: false,
+                                                       into: library, location: location, catalog: catalog, locations: locations,
+                                                       usedPaths: &used)
+
+        #expect(result.oldFilesLeft == [old.path])
+        #expect(try catalog.tracks(rows: [row])[row]?.file == result.file)
+        #expect(sandbox.exists("Disque/Sillon/" + old.path))
+        let line = try #require(try catalog.history(row: row).first { $0.kind == .replaced })
+        #expect(line.detail["archive"] == nil)
     }
 
     /// Un vieil album remplacé reste à sa place dans « Ajouts récents ».

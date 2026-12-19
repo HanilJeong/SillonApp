@@ -34,19 +34,21 @@ struct EqualizerPanel: View {
     @Bindable var player: PlayerModel
 
     var body: some View {
-        HStack(alignment: .center, spacing: 20) {
+        HStack(alignment: .center, spacing: 14) {
             VisualizerView(player: player, style: .spectrum, frameRate: 30)
                 .overlay { SpectrumScale(positions: player.eqPositions) }
-                .frame(maxWidth: 520, maxHeight: .infinity)
+                .frame(minWidth: 180, maxWidth: 520, maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
-            HStack(spacing: 24) {
+            HStack(spacing: 18) {
                 ForEach(EQBand.allCases, id: \.self) { band in
                     Knob(label: band.label, position: $player.eqPositions[band.rawValue])
                 }
             }
+            .fixedSize()
             VStack(alignment: .leading, spacing: 8) {
                 Button("Réinitialiser") { player.resetEqualizer() }
                     .disabled(player.isEqualizerFlat)
+                    .fixedSize()
                 Spacer(minLength: 0)
             }
             LiveSoundInfo(player: player)
@@ -77,9 +79,11 @@ private struct SpectrumScale: View {
     let positions: [Float]
 
     private static let frequencies: [(text: String, value: Double)] =
-        [("50", 50), ("100", 100), ("200", 200), ("500", 500), ("1 k", 1000), ("2 k", 2000), ("5 k", 5000), ("10 k", 10_000)]
-    /// Une barre pleine vaut 0 dB (une note au maximum), une barre vide −60 dB.
-    private static let levels: [(text: String, height: CGFloat)] = [("0 dB", 1), ("−20", 2.0 / 3), ("−40", 1.0 / 3)]
+        [("50", 50), ("100", 100), ("200", 200), ("500", 500), ("1 k", 1000), ("2 k", 2000), ("5 k", 5000), ("10 kHz", 10_000)]
+    private static let narrowFrequencies = frequencies.filter { [50, 200, 1000, 10_000].contains($0.value) }
+    /// Une barre pleine vaut 0 dB (une note au maximum), une barre vide −60 dB. Le trait du haut n'a pas de texte :
+    /// il tomberait sous le réglage de la bande HI.
+    private static let levels: [(text: String, height: CGFloat)] = [("", 1), ("−20 dB", 2.0 / 3), ("−40 dB", 1.0 / 3)]
 
     var body: some View {
         Canvas { context, size in
@@ -112,10 +116,10 @@ private struct SpectrumScale: View {
                 let changed = abs(positions[band.rawValue] - 0.5) > 0.001
                 context.draw(text(label, opacity: changed ? 1 : 0.6, bold: true), at: CGPoint(x: middle, y: 4), anchor: .top)
             }
-            for frequency in Self.frequencies {
+            // Étroit (fenêtre au minimum), une graduation sur deux : sinon « 5 k » et « 10 kHz » se touchent.
+            for frequency in size.width < 260 ? Self.narrowFrequencies : Self.frequencies {
                 context.draw(text(frequency.text), at: CGPoint(x: x(frequency.value), y: floorY + 5), anchor: .top)
             }
-            context.draw(text("Hz", opacity: 0.45), at: CGPoint(x: size.width - 4, y: floorY + 5), anchor: .topTrailing)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

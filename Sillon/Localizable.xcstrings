@@ -73,6 +73,16 @@
         }
       }
     },
+    "%@ (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (%lld)"
+          }
+        }
+      }
+    },
     "%@ (disque débranché)" : {
       "localizations" : {
         "en" : {
@@ -365,12 +375,42 @@
         }
       }
     },
+    "%lld fichiers laissés à leur place : ils sont meilleurs que ceux de morceaux qui ont des cues rekordbox. Pour les remplacer, passer par « Remplacer des fichiers par lot… », qui prévient du décalage possible des cues." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld files left in place: they are better than the files of tracks that have rekordbox cues. To replace them, use “Replace Files in Batch…”, which warns that the cues may shift."
+          }
+        }
+      }
+    },
     "%lld fichiers n'ont pas pu être modifiés (disque débranché ou fichier protégé)." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld files couldn’t be modified (drive disconnected or file protected)."
+          }
+        }
+      }
+    },
+    "%lld fichiers n'ont pas été ajoutés : aucun dossier ne peut les recevoir sans copie (directement dans le dossier de départ ou à la racine d'un disque, dossier en lecture seule, ou fichier à découper). Les ajouter avec « Copier dans Sillon », ou les ranger dans un dossier :\n• %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld files were not added: no folder can hold them without copying (directly in the home folder or at the root of a disk, read-only folder, or a file to split). Add them with “Copy into Sillon”, or put them in a folder:\n• %2$@"
+          }
+        }
+      }
+    },
+    "%lld fichiers remplacés." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld files replaced."
           }
         }
       }
@@ -407,6 +447,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld files stayed in place: their drive isn’t connected."
+          }
+        }
+      }
+    },
+    "%lld fichiers vont recevoir leurs infos DJ, en arrière-plan. Ceux dont le disque est débranché attendent son retour." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld files will receive their DJ info in the background. Files on a disconnected disk wait until it's back."
           }
         }
       }
@@ -481,6 +531,16 @@
         }
       }
     },
+    "%lld morceaux ajoutés sans copie : leurs fichiers restent où ils sont." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tracks added without copying: their files stay where they are."
+          }
+        }
+      }
+    },
     "%lld morceaux ajoutés sur l'appareil sont copiés dans la bibliothèque." : {
       "localizations" : {
         "en" : {
@@ -511,12 +571,32 @@
         }
       }
     },
+    "%lld morceaux avec cues repris, %lld mis de côté." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tracks with cues imported, %lld set aside."
+          }
+        }
+      }
+    },
     "%lld morceaux choisis n'ont pas de fichier disponible (disque débranché ou fichier manquant) : ils sont ignorés." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld selected tracks have no available file (drive disconnected or file missing): they’re skipped."
+          }
+        }
+      }
+    },
+    "%lld morceaux choisis ont des cues rekordbox. Ils sont gardés, mais le nouveau fichier peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selected tracks have rekordbox cues. They are kept, but the new file may start slightly earlier or later: check their positions."
           }
         }
       }
@@ -613,6 +693,16 @@
         }
       }
     },
+    "%lld morceaux ont des cues rekordbox. Ils sont gardés, mais la version convertie peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tracks have rekordbox cues. They are kept, but the converted version may start slightly earlier or later: check their positions."
+          }
+        }
+      }
+    },
     "%lld morceaux ont reçu la pochette de leur album. Les originaux sont gardés dans l'archive." : {
       "localizations" : {
         "en" : {
@@ -639,6 +729,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld tracks replaced by their converted versions; the original files are in the “Archive” folder of the library."
+          }
+        }
+      }
+    },
+    "%lld morceaux remplacés par leur version convertie." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tracks replaced with their converted version."
           }
         }
       }
@@ -715,6 +815,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld tracks were already in the library."
+          }
+        }
+      }
+    },
+    "%lld morceaux, %@ sur %@ : %@ de trop." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tracks, %@ of %@: %@ too many."
+          }
+        }
+      }
+    },
+    "%lld morceaux, %@ sur %@ : %@ restantes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tracks, %@ of %@: %@ remaining."
+          }
+        }
+      }
+    },
+    "%lld morceaux, %@ sur %@ : %@ restants." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld tracks, %@ of %@: %@ remaining."
           }
         }
       }
@@ -805,6 +935,16 @@
         }
       }
     },
+    "%lld à modifier sur %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld to change out of %lld"
+          }
+        }
+      }
+    },
     "%lld éléments n'ont pas de fichier sur ce Mac (des morceaux gardés dans le nuage, par exemple) : ils resteront grisés." : {
       "localizations" : {
         "en" : {
@@ -825,12 +965,42 @@
         }
       }
     },
+    "%lldx" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lldx"
+          }
+        }
+      }
+    },
+    "(vide)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(empty)"
+          }
+        }
+      }
+    },
     "+ Filtre" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "+ Filter"
+          }
+        }
+      }
+    },
+    ", avec les réglages" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", with settings"
           }
         }
       }
@@ -925,6 +1095,26 @@
         }
       }
     },
+    "1 fichier laissé à sa place : il est meilleur que celui d'un morceau qui a des cues rekordbox. Pour le remplacer, passer par « Remplacer le fichier… », qui prévient du décalage possible des cues." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 file left in place: it is better than the file of a track that has rekordbox cues. To replace it, use “Replace File…”, which warns that the cues may shift."
+          }
+        }
+      }
+    },
+    "1 fichier remplacé." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 file replaced."
+          }
+        }
+      }
+    },
     "1 fichier remplacé. L'ancien est dans le dossier « Archive » de la bibliothèque." : {
       "localizations" : {
         "en" : {
@@ -945,6 +1135,16 @@
         }
       }
     },
+    "1 morceau a des cues rekordbox. Ils sont gardés, mais la version convertie peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 track has rekordbox cues. They are kept, but the converted version may start slightly earlier or later: check their positions."
+          }
+        }
+      }
+    },
     "1 morceau a reçu la pochette de son album. L'original est gardé dans l'archive." : {
       "localizations" : {
         "en" : {
@@ -961,6 +1161,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 track added."
+          }
+        }
+      }
+    },
+    "1 morceau choisi a des cues rekordbox. Ils sont gardés, mais le nouveau fichier peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 selected track has rekordbox cues. They are kept, but the new file may start slightly earlier or later: check their positions."
           }
         }
       }
@@ -1065,6 +1275,16 @@
         }
       }
     },
+    "2 secondes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 seconds"
+          }
+        }
+      }
+    },
     "24 bits" : {
       "localizations" : {
         "en" : {
@@ -1082,6 +1302,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A"
+          }
+        }
+      }
+    },
+    "Abandonner ces écritures" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard These Writes"
           }
         }
       }
@@ -1106,6 +1336,16 @@
         }
       }
     },
+    "Activé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        }
+      }
+    },
     "Actualiser" : {
       "localizations" : {
         "en" : {
@@ -1122,6 +1362,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Current"
+          }
+        }
+      }
+    },
+    "Adresses web et pubs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web addresses and ads"
+          }
+        }
+      }
+    },
+    "Affichage du mini lecteur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mini player display"
           }
         }
       }
@@ -1186,6 +1446,66 @@
         }
       }
     },
+    "Aide et questions fréquentes de Sillon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sillon Help and FAQ"
+          }
+        }
+      }
+    },
+    "Aimer ♥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Love ♥"
+          }
+        }
+      }
+    },
+    "Aimé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loved"
+          }
+        }
+      }
+    },
+    "Aimé : un clic sur le cœur d'un morceau le met ou l'enlève." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loved: click a track's heart to set or clear it."
+          }
+        }
+      }
+    },
+    "Aimé ♥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loved ♥"
+          }
+        }
+      }
+    },
+    "Aimés ♥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loved ♥"
+          }
+        }
+      }
+    },
     "Ajout de la musique…" : {
       "localizations" : {
         "en" : {
@@ -1246,6 +1566,16 @@
         }
       }
     },
+    "Ajouter des actions pour voir ce qui changerait" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add actions to see what would change"
+          }
+        }
+      }
+    },
     "Ajouter les pochettes" : {
       "localizations" : {
         "en" : {
@@ -1266,12 +1596,42 @@
         }
       }
     },
+    "Ajouter un champ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a field"
+          }
+        }
+      }
+    },
     "Ajouter un emplacement…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Location…"
+          }
+        }
+      }
+    },
+    "Ajouter une action" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Action"
+          }
+        }
+      }
+    },
+    "Ajouter une action pour commencer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an action to start."
           }
         }
       }
@@ -1342,6 +1702,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Added in the last"
+          }
+        }
+      }
+    },
+    "Ajouté à la bibliothèque" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to the library"
           }
         }
       }
@@ -1476,6 +1846,16 @@
         }
       }
     },
+    "Analyse et pochette refaites" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysis and cover redone"
+          }
+        }
+      }
+    },
     "Analyser le son" : {
       "localizations" : {
         "en" : {
@@ -1522,6 +1902,16 @@
         }
       }
     },
+    "Annulation ou rétablissement" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo or redo"
+          }
+        }
+      }
+    },
     "Annuler" : {
       "localizations" : {
         "en" : {
@@ -1549,6 +1939,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Year: %@"
+          }
+        }
+      }
+    },
+    "Aperçu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
           }
         }
       }
@@ -1659,6 +2059,26 @@
         }
       }
     },
+    "Appliquer à %lld morceaux" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply to %lld Tracks"
+          }
+        }
+      }
+    },
+    "Appliquer à ce morceau" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply to This Track"
+          }
+        }
+      }
+    },
     "Appliquer à tout l'album (%lld morceaux)" : {
       "localizations" : {
         "en" : {
@@ -1695,6 +2115,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop"
+          }
+        }
+      }
+    },
+    "Arrêter après ce morceau" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop After This Track"
           }
         }
       }
@@ -1759,12 +2189,32 @@
         }
       }
     },
+    "Aucun BPM à corriger : analyser le son d'abord." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No BPM to correct: analyze the audio first."
+          }
+        }
+      }
+    },
     "Aucun appareil branché" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No device connected"
+          }
+        }
+      }
+    },
+    "Aucun disque dans le graveur." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No disc in the burner."
           }
         }
       }
@@ -1829,6 +2279,16 @@
         }
       }
     },
+    "Aucun fichier remplacé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Files Replaced"
+          }
+        }
+      }
+    },
     "Aucun fichier retrouvé" : {
       "localizations" : {
         "en" : {
@@ -1849,12 +2309,42 @@
         }
       }
     },
+    "Aucun graveur détecté" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No burner detected"
+          }
+        }
+      }
+    },
     "Aucun morceau correspondant" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No matching tracks"
+          }
+        }
+      }
+    },
+    "Aucun morceau sélectionné" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No track selected"
+          }
+        }
+      }
+    },
+    "Aucun morceau." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tracks."
           }
         }
       }
@@ -1875,6 +2365,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No library found in the usual places."
+          }
+        }
+      }
+    },
+    "Aucune différence à régler" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No differences to settle"
           }
         }
       }
@@ -1915,6 +2415,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Artwork Can Be Added Safely"
+          }
+        }
+      }
+    },
+    "Aucune recette enregistrée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No saved recipe"
+          }
+        }
+      }
+    },
+    "Aucune sauvegarde trouvée sur ce Mac ni sur les disques branchés." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No backup found on this Mac or on the connected drives."
           }
         }
       }
@@ -1979,6 +2499,16 @@
         }
       }
     },
+    "Autre fichier relié" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linked to another file"
+          }
+        }
+      }
+    },
     "Avancé" : {
       "localizations" : {
         "en" : {
@@ -2019,6 +2549,16 @@
         }
       }
     },
+    "BPM douteux ou absents" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doubtful or missing BPM"
+          }
+        }
+      }
+    },
     "BPM inconnu" : {
       "localizations" : {
         "en" : {
@@ -2055,6 +2595,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Library"
+          }
+        }
+      }
+    },
+    "Bibliothèque de « %@ », mise de côté" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library from “%@”, set aside"
           }
         }
       }
@@ -2109,6 +2659,26 @@
         }
       }
     },
+    "Bibliothèque restaurée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library Restored"
+          }
+        }
+      }
+    },
+    "Bibliothèque sauvegardée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library Backed Up"
+          }
+        }
+      }
+    },
     "Bibliothèque utilisée par « %@ » depuis le %@ : lecture seule sur ce Mac." : {
       "localizations" : {
         "en" : {
@@ -2129,12 +2699,62 @@
         }
       }
     },
+    "Bilan de santé : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Health check: %@"
+          }
+        }
+      }
+    },
+    "Bilan de santé : %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Health check: %@."
+          }
+        }
+      }
+    },
+    "Bilan de santé…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Health check…"
+          }
+        }
+      }
+    },
+    "Bilan en cours… %lld / %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check in progress… %lld / %lld"
+          }
+        }
+      }
+    },
     "Bits" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bits"
+          }
+        }
+      }
+    },
+    "Bloquant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blocking"
           }
         }
       }
@@ -2229,6 +2849,36 @@
         }
       }
     },
+    "CD audio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio CD"
+          }
+        }
+      }
+    },
+    "CD de MP3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP3 CD"
+          }
+        }
+      }
+    },
+    "CD vierge prêt." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blank CD ready."
+          }
+        }
+      }
+    },
     "Calcul de la place nécessaire…" : {
       "localizations" : {
         "en" : {
@@ -2269,12 +2919,72 @@
         }
       }
     },
+    "Capacité supposée : 700 Mo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assumed capacity: 700 MB."
+          }
+        }
+      }
+    },
+    "Capacité supposée : 80 minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assumed capacity: 80 minutes."
+          }
+        }
+      }
+    },
     "Ce BPM est juste" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This BPM is correct"
+          }
+        }
+      }
+    },
+    "Ce CD n'est pas vierge." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This CD is not blank."
+          }
+        }
+      }
+    },
+    "Ce Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac"
+          }
+        }
+      }
+    },
+    "Ce bilan signale seulement : il ne modifie ni ne convertit aucun fichier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This check only reports: it does not modify or convert any file."
+          }
+        }
+      }
+    },
+    "Ce disque n'est pas un CD." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This disc is not a CD."
           }
         }
       }
@@ -2361,12 +3071,32 @@
         }
       }
     },
+    "Ce graveur n'écrit pas le CD-Text." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This burner does not write CD-Text."
+          }
+        }
+      }
+    },
     "Ce morceau n'a pas encore été analysé : sa qualité audio sera vérifiée avec l'analyse du son." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This track hasn’t been analyzed yet: its audio quality will be checked with the audio analysis."
+          }
+        }
+      }
+    },
+    "Ce morceau ne sera pas gravé." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This track will not be burned."
           }
         }
       }
@@ -2401,12 +3131,62 @@
         }
       }
     },
+    "Ces fichiers ont été modifiés dans un autre logiciel. Rien n'est changé tant qu'un choix n'est pas fait : prendre les valeurs du fichier, ou garder celles de Sillon, qui seront alors écrites dans le fichier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These files were modified in another program. Nothing changes until a choice is made: take the file's values, or keep Sillon's, which will then be written into the file."
+          }
+        }
+      }
+    },
     "Ces fichiers sont arrivés dans le dossier de téléchargements de Soulseek. Ils y restent, partagés : Sillon en ajoute une copie à la bibliothèque." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "These files arrived in Soulseek’s downloads folder. They stay there, shared: Sillon adds a copy to the library."
+          }
+        }
+      }
+    },
+    "Ces morceaux n'ont pas pu être préparés, rien n'a été gravé : %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These tracks could not be prepared, nothing was burned: %@."
+          }
+        }
+      }
+    },
+    "Cette action n'a pas de réglage." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This action has no settings."
+          }
+        }
+      }
+    },
+    "Champ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Field"
+          }
+        }
+      }
+    },
+    "Champs à soi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom fields"
           }
         }
       }
@@ -2491,12 +3271,32 @@
         }
       }
     },
+    "Charger un morceau sur la platine %@ pour caler celle-ci dessus." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load a track on deck %@ to sync this one to it."
+          }
+        }
+      }
+    },
     "Chercher" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search"
+          }
+        }
+      }
+    },
+    "Chercher / remplacer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find / Replace"
           }
         }
       }
@@ -2721,6 +3521,16 @@
         }
       }
     },
+    "Choisir le dossier…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Folder…"
+          }
+        }
+      }
+    },
     "Choisir le nouveau fichier de « %@ »." : {
       "localizations" : {
         "en" : {
@@ -2741,12 +3551,32 @@
         }
       }
     },
+    "Choisir où ranger la sauvegarde, de préférence sur un autre disque." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose where to put the backup, preferably on another drive."
+          }
+        }
+      }
+    },
     "Choisir un autre disque…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose Another Drive…"
+          }
+        }
+      }
+    },
+    "Choisir un champ déjà utilisé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a field already in use"
           }
         }
       }
@@ -2767,6 +3597,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose a folder: each of its subfolders will become a playlist."
+          }
+        }
+      }
+    },
+    "Choisir un dossier « Sauvegarde Sillon », ou un fichier de bibliothèque (.sqlite)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a “Sauvegarde Sillon” folder, or a library file (.sqlite)."
           }
         }
       }
@@ -2801,6 +3641,16 @@
         }
       }
     },
+    "Choisir une sauvegarde ailleurs…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a Backup Elsewhere…"
+          }
+        }
+      }
+    },
     "Choisir une sortie à gauche, ou coller l'adresse de sa fiche." : {
       "localizations" : {
         "en" : {
@@ -2817,6 +3667,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose…"
+          }
+        }
+      }
+    },
+    "Classique" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Classical"
           }
         }
       }
@@ -2851,12 +3711,32 @@
         }
       }
     },
+    "Clic : aimer le morceau, ou ne plus l'aimer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click: love the track, or stop loving it."
+          }
+        }
+      }
+    },
     "Clic : donner la note. Clic sur la dernière étoile pleine : l'enlever." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click to rate. Click the last filled star to clear the rating."
+          }
+        }
+      }
+    },
+    "Cliquer pour renommer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to rename"
           }
         }
       }
@@ -3021,6 +3901,16 @@
         }
       }
     },
+    "Contenu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Content"
+          }
+        }
+      }
+    },
     "Conversion impossible" : {
       "localizations" : {
         "en" : {
@@ -3131,6 +4021,16 @@
         }
       }
     },
+    "Copie automatique" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic copy"
+          }
+        }
+      }
+    },
     "Copie des fichiers…" : {
       "localizations" : {
         "en" : {
@@ -3163,6 +4063,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Also copy .m3u playlists (legacy devices)"
+          }
+        }
+      }
+    },
+    "Copier dans Sillon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy into Sillon"
           }
         }
       }
@@ -3223,6 +4133,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied"
+          }
+        }
+      }
+    },
+    "Correction à la main" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual correction"
           }
         }
       }
@@ -3307,6 +4227,26 @@
         }
       }
     },
+    "Cues de %@ repris : %@ cues (dont %@ hot cues), %@ ancres de grille" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cues imported from %@: %@ cues (%@ hot cues), %@ beatgrid anchors"
+          }
+        }
+      }
+    },
+    "Dance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dance"
+          }
+        }
+      }
+    },
     "Dans Musique (ou iTunes) : Fichier → Bibliothèque → Exporter la bibliothèque… Sillon y lit les morceaux, les playlists (contenu, ordre, dossiers), les notes et les compteurs d'écoute. Rien n'est modifié dans Musique. Tout ce que l'export contient arrive, podcasts et vidéos compris ; les morceaux gardés dans le nuage arrivent sans fichier." : {
       "localizations" : {
         "en" : {
@@ -3347,6 +4287,16 @@
         }
       }
     },
+    "Dans rekordbox, actualiser « rekordbox xml » dans la colonne de gauche ; dans Traktor, clic droit sur « iTunes » → « Refresh »." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In rekordbox, refresh “rekordbox xml” in the left column; in Traktor, right-click “iTunes” → “Refresh”."
+          }
+        }
+      }
+    },
     "Dans rekordbox, ces morceaux reviennent comme nouveaux : à réanalyser, et les anciens apparaissent manquants." : {
       "localizations" : {
         "en" : {
@@ -3383,6 +4333,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Last Played"
+          }
+        }
+      }
+    },
+    "Descendre l'action" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Action Down"
           }
         }
       }
@@ -3538,6 +4498,16 @@
         }
       }
     },
+    "Doublons fusionnés dans ce morceau" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplicates merged into this track"
+          }
+        }
+      }
+    },
     "Dupliquer" : {
       "localizations" : {
         "en" : {
@@ -3568,6 +4538,16 @@
         }
       }
     },
+    "Durée et format différents : analyse et pochette refaites" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration and format differ: analysis and cover redone"
+          }
+        }
+      }
+    },
     "Débit binaire" : {
       "localizations" : {
         "en" : {
@@ -3594,6 +4574,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minimum bit rate"
+          }
+        }
+      }
+    },
+    "Début" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start"
           }
         }
       }
@@ -3634,6 +4624,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Decoding of the formats macOS cannot read"
+          }
+        }
+      }
+    },
+    "Défauts de qualité" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quality defects"
+          }
+        }
+      }
+    },
+    "Déjà utilisé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already used"
           }
         }
       }
@@ -3738,6 +4748,16 @@
         }
       }
     },
+    "Elle disparaît de la liste des recettes enregistrées. Les morceaux déjà nettoyés ne changent pas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is removed from the saved recipes. Tracks already cleaned are not changed."
+          }
+        }
+      }
+    },
     "Elle est utilisée par « %@ ». Pour la modifier sur ce Mac, cliquer sur « Prendre la main » en haut de la fenêtre." : {
       "localizations" : {
         "en" : {
@@ -3748,12 +4768,32 @@
         }
       }
     },
+    "Elle sera remplacée par la sauvegarde du %@. Une copie de l'actuelle est gardée dans les sauvegardes du Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will be replaced by the backup from %@. A copy of the current one is kept in the Mac's backups."
+          }
+        }
+      }
+    },
     "Emplacement" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Location"
+          }
+        }
+      }
+    },
+    "Emplacement d'origine : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original location: %@"
           }
         }
       }
@@ -3778,6 +4818,16 @@
         }
       }
     },
+    "En les abandonnant, les fichiers gardent leurs infos actuelles, et la bibliothèque les siennes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If discarded, the files keep their current info, and the library keeps its own."
+          }
+        }
+      }
+    },
     "En pause." : {
       "localizations" : {
         "en" : {
@@ -3798,12 +4848,12 @@
         }
       }
     },
-    "Enregistre ces filtres comme playlist intelligente, sur toute la bibliothèque. Possible avec une seule valeur cochée par filtre." : {
+    "Enregistre ces filtres comme playlist intelligente, sur toute la bibliothèque : la vue et la recherche ne sont pas gardées. Possible avec une seule valeur cochée par filtre." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saves these filters as a Smart Playlist, over the whole library. Available with a single value checked per filter."
+            "value" : "Saves these filters as a Smart Playlist, over the whole library: the current view and search are not kept. Available with a single value checked per filter."
           }
         }
       }
@@ -3814,6 +4864,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save"
+          }
+        }
+      }
+    },
+    "Enregistrer le préréglage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Preset"
+          }
+        }
+      }
+    },
+    "Enregistrer le préréglage…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Preset…"
+          }
+        }
+      }
+    },
+    "Espaces en double et autour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double and surrounding spaces"
           }
         }
       }
@@ -3854,6 +4934,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Export…"
+          }
+        }
+      }
+    },
+    "Expression invalide." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid expression."
+          }
+        }
+      }
+    },
+    "Expression régulière" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regular expression"
           }
         }
       }
@@ -3938,6 +5038,16 @@
         }
       }
     },
+    "Fermer le mini lecteur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the mini player"
+          }
+        }
+      }
+    },
     "Fermer le visualiseur" : {
       "localizations" : {
         "en" : {
@@ -3974,6 +5084,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Release"
+          }
+        }
+      }
+    },
+    "Fiche %@ n° %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release info %@ no. %@"
           }
         }
       }
@@ -4018,12 +5138,32 @@
         }
       }
     },
+    "Fichier XML à jour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "XML File Up to Date"
+          }
+        }
+      }
+    },
     "Fichier actuel illisible" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Current file unreadable"
+          }
+        }
+      }
+    },
+    "Fichier de bibliothèque" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library file"
           }
         }
       }
@@ -4094,6 +5234,36 @@
         }
       }
     },
+    "Fichier remplacé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File replaced"
+          }
+        }
+      }
+    },
+    "Fichier remplacé, l'ancien est dans %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File replaced, the old one is in %@"
+          }
+        }
+      }
+    },
+    "Fichiers absents" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missing files"
+          }
+        }
+      }
+    },
     "Fichiers d'origine (aucune conversion)" : {
       "localizations" : {
         "en" : {
@@ -4104,12 +5274,42 @@
         }
       }
     },
+    "Fichiers modifiés ailleurs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files modified elsewhere"
+          }
+        }
+      }
+    },
+    "Fichiers modifiés ailleurs…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files Modified Elsewhere…"
+          }
+        }
+      }
+    },
     "Fichiers non modifiés : %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unmodified files: %@."
+          }
+        }
+      }
+    },
+    "Fichiers relus, mêmes infos que Sillon : %lld. Fichiers illisibles : %lld (disque débranché ?)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files reread, same info as Sillon: %1$lld. Files that couldn't be read: %2$lld (disk not connected?)."
           }
         }
       }
@@ -4160,6 +5360,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filter what is shown: year, genre, label…"
+          }
+        }
+      }
+    },
+    "Fin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "Finalisation du disque…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finalizing the disc…"
           }
         }
       }
@@ -4220,6 +5440,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frequencies cut above %@"
+          }
+        }
+      }
+    },
+    "Fusion de doublons" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplicates merged"
+          }
+        }
+      }
+    },
+    "Fusion de doublons : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplicates merged: %@"
           }
         }
       }
@@ -4334,6 +5574,16 @@
         }
       }
     },
+    "Garder celles de Sillon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Sillon's"
+          }
+        }
+      }
+    },
     "Garder cette version et fusionner les doublons…" : {
       "localizations" : {
         "en" : {
@@ -4370,6 +5620,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep the library as is (its playlists will be copied to the device)"
+          }
+        }
+      }
+    },
+    "Garder les valeurs de Sillon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Sillon's values"
           }
         }
       }
@@ -4481,6 +5741,16 @@
         }
       }
     },
+    "Glisser vers le haut ou le bas (ou cliquer puis flèches), double-cliquer pour remettre à 0 dB" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag up or down (or click, then use the arrow keys); double-click to reset to 0 dB"
+          }
+        }
+      }
+    },
     "Glisser vers le haut ou le bas pour doser l'effet, double-cliquer pour le couper" : {
       "localizations" : {
         "en" : {
@@ -4507,6 +5777,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Google Images"
+          }
+        }
+      }
+    },
+    "Graver" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burn"
+          }
+        }
+      }
+    },
+    "Graver un CD" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burn a CD"
+          }
+        }
+      }
+    },
+    "Graver un CD…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burn a CD…"
+          }
+        }
+      }
+    },
+    "Graveur : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burner: %@"
+          }
+        }
+      }
+    },
+    "Gravure… %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burning… %@"
           }
         }
       }
@@ -4541,6 +5861,26 @@
         }
       }
     },
+    "Hip-hop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hip-Hop"
+          }
+        }
+      }
+    },
+    "Historique" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History"
+          }
+        }
+      }
+    },
     "IA" : {
       "localizations" : {
         "en" : {
@@ -4557,6 +5897,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ignore"
+          }
+        }
+      }
+    },
+    "Ignorés à la lecture : le passage ferait moins d'une demi-seconde, ou commencerait après la fin." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignored during playback: the section would be shorter than half a second, or would start after the end."
           }
         }
       }
@@ -4649,6 +5999,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Image could not be retrieved"
+          }
+        }
+      }
+    },
+    "Import" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import"
+          }
+        }
+      }
+    },
+    "Import %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import from %@"
           }
         }
       }
@@ -4803,6 +6173,86 @@
         }
       }
     },
+    "Info" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info"
+          }
+        }
+      }
+    },
+    "Information" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Information"
+          }
+        }
+      }
+    },
+    "Installation, puis Sillon se relance…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installing, then Sillon relaunches…"
+          }
+        }
+      }
+    },
+    "Installer et relancer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install and Relaunch"
+          }
+        }
+      }
+    },
+    "Installer les mises à jour sans demander" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install updates without asking"
+          }
+        }
+      }
+    },
+    "Invité" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Featuring"
+          }
+        }
+      }
+    },
+    "Invités" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Featuring"
+          }
+        }
+      }
+    },
+    "Jazz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jazz"
+          }
+        }
+      }
+    },
     "Kaléidoscope" : {
       "localizations" : {
         "en" : {
@@ -4879,6 +6329,16 @@
         }
       }
     },
+    "La bibliothèque actuelle est remplacée par la sauvegarde choisie ; une copie de l'actuelle est d'abord gardée dans les sauvegardes du Mac. Aucun fichier de musique n'est touché." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The current library is replaced by the chosen backup; a copy of the current one is first kept in the Mac's backups. No music file is touched."
+          }
+        }
+      }
+    },
     "La bibliothèque de Sillon sera remplacée par le contenu de cet export. Aucun fichier de musique n'est touché." : {
       "localizations" : {
         "en" : {
@@ -4889,12 +6349,42 @@
         }
       }
     },
+    "La bibliothèque de Sillon sera remplacée par le contenu de cet export. Aucun fichier de musique n'est touché. %lld morceaux ont des cues rekordbox : leurs cues seront gardés à part, pas rattachés aux nouveaux morceaux. Une copie de la bibliothèque actuelle est gardée dans les sauvegardes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Sillon library will be replaced by the contents of this export. No music file is touched. %lld tracks have rekordbox cues: their cues will be kept separately, not attached to the new tracks. A copy of the current library is kept in the backups."
+          }
+        }
+      }
+    },
     "La bibliothèque iTunes reste intacte et continue de fonctionner. Conseil : placer la bibliothèque Sillon sur un disque externe ; cela garde de la place sur le Mac et permet de l'emporter partout (rekordbox la retrouve par son chemin)." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your iTunes library stays intact and keeps working. Tip: put the Sillon library on an external drive; it saves space on your Mac and travels with you (rekordbox finds it by its path)."
+          }
+        }
+      }
+    },
+    "La bibliothèque restaurée avait des infos à reporter dans le fichier d'un morceau. Elles datent de la sauvegarde : les écrire peut remettre d'anciennes infos dans ce fichier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The restored library had info to write into one track's file. It dates from the backup: writing it may put old info back into that file."
+          }
+        }
+      }
+    },
+    "La bibliothèque restaurée avait des infos à reporter dans les fichiers de %lld morceaux. Elles datent de la sauvegarde : les écrire peut remettre d'anciennes infos dans ces fichiers." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The restored library had info to write into the files of %lld tracks. It dates from the backup: writing it may put old info back into those files."
           }
         }
       }
@@ -4919,6 +6409,16 @@
         }
       }
     },
+    "La gravure a échoué : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The burn failed: %@"
+          }
+        }
+      }
+    },
     "La lecture s'arrête à %@ sur %@ annoncées : le fichier est endommagé ou incomplet." : {
       "localizations" : {
         "en" : {
@@ -4931,6 +6431,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "La lecture s'arrête à %1$@ sur %2$@ annoncées : le fichier est abîmé ou incomplet."
+          }
+        }
+      }
+    },
+    "La mise à jour n'a pas été installée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Update Was Not Installed"
           }
         }
       }
@@ -4955,12 +6465,52 @@
         }
       }
     },
+    "La musique s'arrêtera." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The music will stop."
+          }
+        }
+      }
+    },
     "La musique va dans le dossier Music de l'appareil, rangée par artiste et album ; les playlists à sa racine, et dans « _explaylist_data » pour les Shanling (menu Playlist → Importer). Sillon ne retire jamais un fichier qu'il n'a pas mis lui-même." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Music is placed in the device’s Music folder, organized by artist and album; playlists go to the root, and in “_explaylist_data” for Shanling devices (Playlist menu → Import). Sillon never removes a file it didn’t place itself."
+          }
+        }
+      }
+    },
+    "La nouvelle version est installée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The New Version Is Installed"
+          }
+        }
+      }
+    },
+    "La plus rapide" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fastest"
+          }
+        }
+      }
+    },
+    "La sauvegarde est dans le dossier « %@ ». La musique et l'archive n'y sont pas : elles restent à copier à part." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup is in the folder “%@”. The music and the archive are not in it: copy them separately."
           }
         }
       }
@@ -5095,12 +6645,42 @@
         }
       }
     },
+    "Le BPM, la tonalité (notation classique, « Am »), la note et le cœur de chaque morceau vont dans son fichier, pour le suivre dans rekordbox, Traktor ou un autre logiciel. Le son n'est pas touché, et l'original de chaque fichier est gardé dans l'archive avant la première modification. Ça se fait en arrière-plan, disque par disque. Votre sauvegarde (Time Machine, NAS) recopiera tous ces fichiers une fois." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each track's BPM, key (standard notation, “Am”), rating and heart go into its file, so they follow it into rekordbox, Traktor or other software. The sound isn't touched, and each file's original is kept in the archive before its first change. This runs in the background, disk by disk. Your backup (Time Machine, NAS) will copy all these files once."
+          }
+        }
+      }
+    },
     "Le BPM, la tonalité, le format, le débit binaire et la qualité ne sont connus qu'une fois le morceau analysé." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "BPM, key, format, bit rate, and quality are only known after the track is analyzed."
+          }
+        }
+      }
+    },
+    "Le CD est gravé." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The CD is burned."
+          }
+        }
+      }
+    },
+    "Le bilan n'a pas pu être fait : la playlist est illisible." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The check could not be done: the playlist is unreadable."
           }
         }
       }
@@ -5192,6 +6772,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The _Serato_ folder, in Music or at the root of a drive."
+          }
+        }
+      }
+    },
+    "Le dossier « Archive » n'a pas pu recevoir ces anciens fichiers : ils sont restés à leur place, dans la bibliothèque (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The “Archive” folder couldn’t take these old files: they stayed where they were, in the library (%@)."
           }
         }
       }
@@ -5306,6 +6896,36 @@
         }
       }
     },
+    "Le son du fichier a changé (durée %@ → %@) : l'analyse et la pochette seront refaites." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file's sound changed (duration %@ → %@): the analysis and the cover will be redone."
+          }
+        }
+      }
+    },
+    "Le son du fichier a changé (durée %@ → %@, format différent) : l'analyse et la pochette seront refaites." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file's sound changed (duration %@ → %@, different format): the analysis and the cover will be redone."
+          }
+        }
+      }
+    },
+    "Le son du fichier a changé : durée %@ → %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file's sound changed: duration %@ → %@"
+          }
+        }
+      }
+    },
     "Le son dépasse le maximum : il est écrêté. Baisser le gain ou l'égaliseur." : {
       "localizations" : {
         "en" : {
@@ -5322,6 +6942,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The audio is heavily clipped (%lld times per minute). This may be intentional (highly compressed audio) or a flaw in the master or conversion."
+          }
+        }
+      }
+    },
+    "Lecteur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player"
           }
         }
       }
@@ -5462,6 +7092,16 @@
         }
       }
     },
+    "Les cues mis de côté sont gardés à part dans la bibliothèque : aucun morceau ne leur correspondait avec certitude." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cues set aside are kept separately in the library: no track matched them with certainty."
+          }
+        }
+      }
+    },
     "Les deux canaux sont identiques : c'est du mono." : {
       "localizations" : {
         "en" : {
@@ -5512,6 +7152,16 @@
         }
       }
     },
+    "Les infos des fichiers sont les mêmes que celles de Sillon." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The files' info is the same as Sillon's."
+          }
+        }
+      }
+    },
     "Les morceaux de la bibliothèque seront remplacés par ces fichiers ; les anciens restent dans le dossier « Archive »." : {
       "localizations" : {
         "en" : {
@@ -5558,6 +7208,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Playlists, ratings, play counts, and BPM remain unchanged. The new file inherits the metadata and artwork from the old one, which moves to the archive. The files you chose are untouched; Sillon keeps a copy."
+          }
+        }
+      }
+    },
+    "Les réglages aussi ont été restaurés ; certains ne changent qu'au prochain lancement de Sillon." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings were restored too; some only change the next time Sillon is launched."
           }
         }
       }
@@ -5692,6 +7352,26 @@
         }
       }
     },
+    "Majuscule à chaque mot" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capitalize Each Word"
+          }
+        }
+      }
+    },
+    "Manuel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual"
+          }
+        }
+      }
+    },
     "Masquer l'égaliseur" : {
       "localizations" : {
         "en" : {
@@ -5762,6 +7442,16 @@
         }
       }
     },
+    "Mettre à jour le fichier XML pour rekordbox / Traktor" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update XML File for rekordbox / Traktor"
+          }
+        }
+      }
+    },
     "Mettre à la corbeille" : {
       "localizations" : {
         "en" : {
@@ -5782,12 +7472,72 @@
         }
       }
     },
+    "Mini lecteur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mini player"
+          }
+        }
+      }
+    },
     "Mini visualiseur" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mini Visualizer"
+          }
+        }
+      }
+    },
+    "Minutes et secondes, par exemple 1:23 ou 1:23,5. Vide : le début ou la fin du fichier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minutes and seconds, for example 1:23 or 1:23.5. Empty: the start or end of the file."
+          }
+        }
+      }
+    },
+    "Mise à jour de Sillon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating Sillon"
+          }
+        }
+      }
+    },
+    "Mise à jour du fichier XML impossible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Update XML File"
+          }
+        }
+      }
+    },
+    "Mise à jour du fichier XML…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating XML file…"
+          }
+        }
+      }
+    },
+    "Mise à jour reportée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Postponed"
           }
         }
       }
@@ -5808,6 +7558,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text mode (retro)"
+          }
+        }
+      }
+    },
+    "Modification" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
           }
         }
       }
@@ -5862,6 +7622,36 @@
         }
       }
     },
+    "Modifiés ailleurs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modified elsewhere"
+          }
+        }
+      }
+    },
+    "Moins d'aigus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treble Reducer"
+          }
+        }
+      }
+    },
+    "Moins de graves" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bass Reducer"
+          }
+        }
+      }
+    },
     "Mon logiciel n'est pas dans la liste : exporter ses playlists en M3U et les choisir ici, exporter sa bibliothèque au format iTunes (XML) ou rekordbox (XML), ou glisser simplement le dossier de musique dans la fenêtre de Sillon." : {
       "localizations" : {
         "en" : {
@@ -5878,6 +7668,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mono"
+          }
+        }
+      }
+    },
+    "Monter l'action" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Action Up"
           }
         }
       }
@@ -5908,6 +7708,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unreadable Track"
+          }
+        }
+      }
+    },
+    "Morceaux sélectionnés" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected tracks"
           }
         }
       }
@@ -5962,12 +7772,62 @@
         }
       }
     },
+    "Ne plus aimer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlove"
+          }
+        }
+      }
+    },
     "Ne plus répéter" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn Off Repeat"
+          }
+        }
+      }
+    },
+    "Ne sont pas dans la sauvegarde : la musique et l'archive, qui restent sur le disque de la bibliothèque (à copier à part, par exemple sur le NAS), et la mémoire des baladeurs, rangée sur chaque appareil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in the backup: the music and the archive, which stay on the library drive (copy them separately, for example to the NAS), and the device memory, stored on each device."
+          }
+        }
+      }
+    },
+    "Ne tient pas sur le disque." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Does not fit on the disc."
+          }
+        }
+      }
+    },
+    "Nettoyer les tags" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Up Tags"
+          }
+        }
+      }
+    },
+    "Nettoyer les tags…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Up Tags…"
           }
         }
       }
@@ -5992,18 +7852,52 @@
         }
       }
     },
-    "Non remplacés : %@%@." : {
+    "Nom de la recette" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not replaced: %1$@%2$@."
+            "value" : "Recipe name"
           }
-        },
-        "fr" : {
+        }
+      }
+    },
+    "Nom du champ" : {
+      "localizations" : {
+        "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Non remplacés : %1$@%2$@."
+            "state" : "translated",
+            "value" : "Field name"
+          }
+        }
+      }
+    },
+    "Nombre de disques" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc Count"
+          }
+        }
+      }
+    },
+    "Nombre de pistes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track Count"
+          }
+        }
+      }
+    },
+    "Non remplacés :" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not replaced:"
           }
         }
       }
@@ -6064,6 +7958,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New Files"
+          }
+        }
+      }
+    },
+    "Nouvelle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
           }
         }
       }
@@ -6199,6 +8103,26 @@
         }
       }
     },
+    "Ordre" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order"
+          }
+        }
+      }
+    },
+    "Ordre de la playlist" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist order"
+          }
+        }
+      }
+    },
     "Original" : {
       "localizations" : {
         "en" : {
@@ -6259,6 +8183,26 @@
         }
       }
     },
+    "Par sorte de constat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By kind of finding"
+          }
+        }
+      }
+    },
+    "Paroles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyrics"
+          }
+        }
+      }
+    },
     "Partage" : {
       "localizations" : {
         "en" : {
@@ -6295,6 +8239,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No genre yet"
+          }
+        }
+      }
+    },
+    "Pas encore analysés" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not analysed yet"
           }
         }
       }
@@ -6406,12 +8360,42 @@
         }
       }
     },
+    "Petits haut-parleurs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small Speakers"
+          }
+        }
+      }
+    },
     "Piste de la fiche" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Release track"
+          }
+        }
+      }
+    },
+    "Place sur une clé : %@, sans %lld morceaux dont le fichier n'est pas là." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space on a stick: %@, not counting %lld tracks whose file is not there."
+          }
+        }
+      }
+    },
+    "Place sur une clé : %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space on a stick: %@."
           }
         }
       }
@@ -6432,6 +8416,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plasma"
+          }
+        }
+      }
+    },
+    "Platine %@ vide" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deck %@ Is Empty"
           }
         }
       }
@@ -6568,6 +8562,26 @@
         }
       }
     },
+    "Plus d'aigus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treble Booster"
+          }
+        }
+      }
+    },
+    "Plus de graves" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bass Booster"
+          }
+        }
+      }
+    },
     "Plus tard" : {
       "localizations" : {
         "en" : {
@@ -6614,6 +8628,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artwork Not Applied"
+          }
+        }
+      }
+    },
+    "Pochette écrite dans le fichier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artwork written to the file"
           }
         }
       }
@@ -6698,6 +8722,16 @@
         }
       }
     },
+    "Pour la lecture dans Sillon seulement, pas écrit dans le fichier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For playback in Sillon only, not written to the file."
+          }
+        }
+      }
+    },
     "Premier temps ici" : {
       "localizations" : {
         "en" : {
@@ -6714,6 +8748,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Take Control"
+          }
+        }
+      }
+    },
+    "Prendre les valeurs du fichier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take the file's values"
+          }
+        }
+      }
+    },
+    "Problèmes de format" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format problems"
           }
         }
       }
@@ -6738,12 +8792,62 @@
         }
       }
     },
+    "Pré-ampli" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preamp"
+          }
+        }
+      }
+    },
+    "Pré-ampli appliqué : %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applied preamp: %@."
+          }
+        }
+      }
+    },
+    "Pré-ampli appliqué : %@. Il baisse tout seul de la plus forte hausse de la courbe (des bandes voisines poussées ensemble s'additionnent), pour qu'un son fort ne sature jamais." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applied preamp: %@. It lowers itself by the curve's highest boost (neighboring bands pushed together add up), so a loud sound never clips."
+          }
+        }
+      }
+    },
     "Précédent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previous"
+          }
+        }
+      }
+    },
+    "Préparation du graveur…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the burner…"
+          }
+        }
+      }
+    },
+    "Préparation du son… %lld / %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the sound… %lld / %lld"
           }
         }
       }
@@ -6804,6 +8908,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Place converted files in a folder"
+          }
+        }
+      }
+    },
+    "Recette" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recipe"
+          }
+        }
+      }
+    },
+    "Recettes enregistrées" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Recipes"
           }
         }
       }
@@ -6908,12 +9032,32 @@
         }
       }
     },
+    "Reconstitué à la date d'ajout" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebuilt from the date added"
+          }
+        }
+      }
+    },
     "Regroupement" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Grouping"
+          }
+        }
+      }
+    },
+    "Regrouper des genres" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge genres"
           }
         }
       }
@@ -6948,12 +9092,42 @@
         }
       }
     },
+    "Relire les infos du fichier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-read File Info"
+          }
+        }
+      }
+    },
+    "Relu dans le fichier, modifié dans un autre logiciel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-read from the file, modified in another program"
+          }
+        }
+      }
+    },
     "Remettre à côté de « %@ »" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put It Back Next to “%@”"
+          }
+        }
+      }
+    },
+    "Remixeur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remixer"
           }
         }
       }
@@ -7048,12 +9222,32 @@
         }
       }
     },
+    "Remplacer le préréglage « %@ » ?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace the preset “%@”?"
+          }
+        }
+      }
+    },
     "Remplacer les morceaux dans la bibliothèque" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Replace tracks in library"
+          }
+        }
+      }
+    },
+    "Remplacer par" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace with"
           }
         }
       }
@@ -7090,6 +9284,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rename Album"
+          }
+        }
+      }
+    },
+    "Renommer le préréglage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Preset"
+          }
+        }
+      }
+    },
+    "Renommer « %@ »…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename “%@”…"
           }
         }
       }
@@ -7155,6 +9369,16 @@
         }
       }
     },
+    "Reprendre le son du fichier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take the file's sound"
+          }
+        }
+      }
+    },
     "Reprise de la bibliothèque…" : {
       "localizations" : {
         "en" : {
@@ -7175,6 +9399,76 @@
         }
       }
     },
+    "Respecter la casse" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match case"
+          }
+        }
+      }
+    },
+    "Restauration de la bibliothèque…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restoring library…"
+          }
+        }
+      }
+    },
+    "Restauration impossible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Failed"
+          }
+        }
+      }
+    },
+    "Restaurer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore"
+          }
+        }
+      }
+    },
+    "Restaurer aussi les réglages" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also restore settings"
+          }
+        }
+      }
+    },
+    "Restaurer la bibliothèque" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Library"
+          }
+        }
+      }
+    },
+    "Restaurer…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore…"
+          }
+        }
+      }
+    },
     "Retire cet album de « Fiches à chercher » et passe au suivant" : {
       "localizations" : {
         "en" : {
@@ -7191,6 +9485,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Retirer ce champ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove this field"
           }
         }
       }
@@ -7231,6 +9535,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove from Folder"
+          }
+        }
+      }
+    },
+    "Retirer l'action" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Action"
           }
         }
       }
@@ -7305,12 +9619,32 @@
         }
       }
     },
+    "Rien n'est copié : un seul dossier de musique. Sillon sert de boîte à outils, et l'autre logiciel garde ses chemins et ses cues. Attention : supprimer un morceau dans Sillon met alors le fichier lui-même à la corbeille." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is copied: a single music folder. Sillon acts as a toolbox, and the other app keeps its paths and cues. Careful: deleting a track in Sillon then moves the file itself to the Trash."
+          }
+        }
+      }
+    },
     "Rien n'est copié ni déplacé : Sillon et Musique partagent les mêmes fichiers. Mais si Musique range ou renomme ses fichiers (réglage « Garder le dossier organisé »), Sillon les perd. Sillon y ajoute ses propres dossiers (« Musique » pour la musique ajoutée ensuite, « Archive », « Sauvegardes »)." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing is copied or moved: Sillon and Music share the same files. But if Music organizes or renames its files (the “Keep Media folder organized” setting), Sillon loses them. Sillon adds its own folders there (“Musique” for music added later, “Archive”, “Sauvegardes”)."
+          }
+        }
+      }
+    },
+    "Rien ne change sur ces morceaux" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing changes on these tracks"
           }
         }
       }
@@ -7345,12 +9679,32 @@
         }
       }
     },
+    "Rien à relire" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to re-read"
+          }
+        }
+      }
+    },
     "Rien à suivre" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing Up Next"
+          }
+        }
+      }
+    },
+    "Rock" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rock"
           }
         }
       }
@@ -7421,6 +9775,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "Réglages" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
+    "Réglages à compléter : l'aperçu saute cette action et « Appliquer » attend qu'ils le soient." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings to complete: the preview skips this action and “Apply” waits until they are filled in."
           }
         }
       }
@@ -7525,6 +9899,16 @@
         }
       }
     },
+    "Sans nom" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled"
+          }
+        }
+      }
+    },
     "Sans perte %lld bits" : {
       "localizations" : {
         "en" : {
@@ -7575,6 +9959,86 @@
         }
       }
     },
+    "Sauvegarde : %lld morceaux, %lld playlists et dossiers" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup: %1$lld tracks, %2$lld playlists and folders"
+          }
+        }
+      }
+    },
+    "Sauvegarde de la bibliothèque…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backing up library…"
+          }
+        }
+      }
+    },
+    "Sauvegarde impossible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup Failed"
+          }
+        }
+      }
+    },
+    "Sauvegarde non reconnue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup Not Recognized"
+          }
+        }
+      }
+    },
+    "Sauvegarder ici" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up Here"
+          }
+        }
+      }
+    },
+    "Sauvegarder la bibliothèque" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up Library"
+          }
+        }
+      }
+    },
+    "Sauvegarder la bibliothèque…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up Library…"
+          }
+        }
+      }
+    },
+    "Ses réglages sont remplacés par ceux affichés." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its settings are replaced by the ones shown."
+          }
+        }
+      }
+    },
     "Seuls les remplacements sûrs sont cochés : les autres peuvent être cochés à la main." : {
       "localizations" : {
         "en" : {
@@ -7591,6 +10055,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "If it’s audible, find another source; lowering the volume won’t fix a clipped sound."
+          }
+        }
+      }
+    },
+    "Silence entre les pistes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap between tracks"
           }
         }
       }
@@ -7635,6 +10109,26 @@
         }
       }
     },
+    "Sillon crée un dossier daté qui contient la bibliothèque (morceaux, playlists, notes, analyses, fiches des disques) et les réglages de Sillon. Le choisir de préférence sur un autre disque." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sillon creates a dated folder containing the library (tracks, playlists, ratings, analysis, release info) and Sillon's settings. Preferably choose another drive."
+          }
+        }
+      }
+    },
+    "Sillon demande avant d'installer une nouvelle version." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sillon asks before installing a new version."
+          }
+        }
+      }
+    },
     "Sillon est gratuit et libre. Les dons sont bienvenus : ils aident à le faire vivre." : {
       "localizations" : {
         "en" : {
@@ -7655,6 +10149,16 @@
         }
       }
     },
+    "Sillon garde sa propre copie de la musique dans son dossier et devient l'application principale. L'autre logiciel continue de fonctionner avec ses fichiers : il y a alors deux dossiers de musique." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sillon keeps its own copy of the music in its folder and becomes your main app. The other app keeps working with its own files: you then have two music folders."
+          }
+        }
+      }
+    },
     "Sillon n'a pas pu créer son dossier à cet endroit. Choisir un dossier ou un disque où l'écriture est possible." : {
       "localizations" : {
         "en" : {
@@ -7671,6 +10175,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sillon couldn’t reach GitHub. Check the internet connection, then try again."
+          }
+        }
+      }
+    },
+    "Sillon n'a pas pu lire ces fichiers : leur disque n'est peut-être pas branché." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sillon couldn't read these files: their disk may not be connected."
+          }
+        }
+      }
+    },
+    "Sillon n'a pas pu se relancer tout seul : le quitter, puis le rouvrir." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sillon could not relaunch by itself: quit it, then open it again."
           }
         }
       }
@@ -7725,12 +10249,12 @@
         }
       }
     },
-    "Sillon reprend toute la collection, les playlists (contenu, ordre, dossiers), les notes, les écoutes, les dates d'ajout et les commentaires. Rien n'est modifié dans l'autre logiciel : la musique est copiée dans le dossier Sillon." : {
+    "Sillon reprend toute la collection, les playlists (contenu, ordre, dossiers), les notes, les écoutes, les dates d'ajout et les commentaires. Rien n'est modifié dans l'autre logiciel." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sillon brings in the whole collection, playlists (content, order, folders), ratings, play counts, dates added and comments. Nothing is changed in the other app: the music is copied into the Sillon folder."
+            "value" : "Sillon brings in the whole collection, playlists (content, order, folders), ratings, play counts, dates added and comments. Nothing is changed in the other app."
           }
         }
       }
@@ -7791,6 +10315,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exit the loop: playback continues past its end"
+          }
+        }
+      }
+    },
+    "Sortir la version (Extended Mix…)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the version (Extended Mix…)"
+          }
+        }
+      }
+    },
+    "Sortir le remixeur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the remixer"
+          }
+        }
+      }
+    },
+    "Sortir les invités (feat.)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move featured artists (feat.)"
           }
         }
       }
@@ -7975,6 +10529,16 @@
         }
       }
     },
+    "Supprimer la recette « %@ » ?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the recipe “%@”?"
+          }
+        }
+      }
+    },
     "Supprimer le dossier « %@ » et tout ce qu'il contient ?" : {
       "localizations" : {
         "en" : {
@@ -7985,12 +10549,32 @@
         }
       }
     },
+    "Supprimer le préréglage « %@ » ?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the preset “%@”?"
+          }
+        }
+      }
+    },
     "Supprimer les %lld playlists…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete %lld Playlists…"
+          }
+        }
+      }
+    },
+    "Supprimer « %@ »…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@”…"
           }
         }
       }
@@ -8035,6 +10619,16 @@
         }
       }
     },
+    "Sync relâché sur la platine %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync released on deck %@"
+          }
+        }
+      }
+    },
     "Synchronisation arrêtée : ce qui est copié reste, les playlists n'ont pas été copiées." : {
       "localizations" : {
         "en" : {
@@ -8071,6 +10665,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sync Device…"
+          }
+        }
+      }
+    },
+    "Sélectionner les morceaux concernés" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select the affected tracks"
+          }
+        }
+      }
+    },
+    "Sélectionner par sorte" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select by kind"
           }
         }
       }
@@ -8191,6 +10805,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Key"
+          }
+        }
+      }
+    },
+    "Toujours au-dessus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always on top"
           }
         }
       }
@@ -8345,6 +10969,16 @@
         }
       }
     },
+    "Trop de hot cues" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many hot cues"
+          }
+        }
+      }
+    },
     "Trouvé sur ce Mac" : {
       "localizations" : {
         "en" : {
@@ -8361,6 +10995,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tunnel"
+          }
+        }
+      }
+    },
+    "Type de disque" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc type"
           }
         }
       }
@@ -8405,6 +11049,16 @@
         }
       }
     },
+    "Une action est à compléter avant d'appliquer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An action needs completing before applying."
+          }
+        }
+      }
+    },
     "Une app de Charles Hanil Roberge" : {
       "localizations" : {
         "en" : {
@@ -8425,12 +11079,12 @@
         }
       }
     },
-    "Une fois par jour, Sillon demande à GitHub le numéro de sa dernière version. Rien d'autre n'est envoyé, et rien ne s'installe tout seul." : {
+    "Une fois par jour, Sillon demande à GitHub le numéro de sa dernière version. Rien d'autre n'est envoyé." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Once a day, Sillon asks GitHub for its latest version number. Nothing else is sent, and nothing installs by itself."
+            "value" : "Once a day, Sillon asks GitHub for the number of its latest version. Nothing else is sent."
           }
         }
       }
@@ -8445,12 +11099,42 @@
         }
       }
     },
+    "Une nouvelle version s'installe au lancement, puis Sillon se relance. Jamais pendant la lecture ni pendant une opération longue : Sillon demande alors, comme d'habitude." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new version installs at launch, then Sillon restarts. Never during playback or a long operation: Sillon then asks, as usual."
+          }
+        }
+      }
+    },
+    "Une opération longue est en cours (ajout de morceaux, conversion, synchronisation d'un appareil ou gravure d'un CD). Réessayer une fois qu'elle est terminée : menu Sillon → Rechercher une mise à jour…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A long operation is in progress (adding tracks, conversion, device sync or CD burning). Try again once it is finished: Sillon menu → Check for Updates…"
+          }
+        }
+      }
+    },
     "Une ou plusieurs playlists .m3u / .m3u8, ou le dossier qui les contient." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "One or more .m3u / .m3u8 playlists, or the folder that contains them."
+          }
+        }
+      }
+    },
+    "Une règle par ligne : ancien → nouveau. Sans nouveau nom, le genre est retiré." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One rule per line: old → new. With no new name, the genre is removed."
           }
         }
       }
@@ -8471,6 +11155,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use This Artwork"
+          }
+        }
+      }
+    },
+    "Valeur de Sillon" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sillon's value"
+          }
+        }
+      }
+    },
+    "Valeur du fichier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File's value"
           }
         }
       }
@@ -8565,6 +11269,16 @@
         }
       }
     },
+    "Version" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version / Mix"
+          }
+        }
+      }
+    },
     "Version %@" : {
       "localizations" : {
         "en" : {
@@ -8591,6 +11305,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visualizer"
+          }
+        }
+      }
+    },
+    "Vitesse" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed"
           }
         }
       }
@@ -8625,6 +11349,16 @@
         }
       }
     },
+    "Voix" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vocal Booster"
+          }
+        }
+      }
+    },
     "Volume %@" : {
       "localizations" : {
         "en" : {
@@ -8635,12 +11369,42 @@
         }
       }
     },
+    "Vérification de la signature et de l'app…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the signature and the app…"
+          }
+        }
+      }
+    },
     "Vérification impossible" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t Check for Updates"
+          }
+        }
+      }
+    },
+    "Vérification… %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying… %@"
+          }
+        }
+      }
+    },
+    "Vérifier le disque après la gravure" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify the disc after burning"
           }
         }
       }
@@ -8711,6 +11475,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "any of the following"
+          }
+        }
+      }
+    },
+    "aucune" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "none"
           }
         }
       }
@@ -9015,6 +11789,16 @@
         }
       }
     },
+    "non" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no"
+          }
+        }
+      }
+    },
     "non branché" : {
       "localizations" : {
         "en" : {
@@ -9045,12 +11829,32 @@
         }
       }
     },
+    "oui" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yes"
+          }
+        }
+      }
+    },
     "pas dans les derniers" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "not in the last"
+          }
+        }
+      }
+    },
+    "premier temps à %@ s, temps %lld de la mesure" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "first beat at %@ s, beat %lld of the bar"
           }
         }
       }
@@ -9071,6 +11875,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "lossless"
+          }
+        }
+      }
+    },
+    "seulement les aimés ♥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "loved tracks only ♥"
           }
         }
       }
@@ -9125,6 +11939,16 @@
         }
       }
     },
+    "« Installer et relancer » remplace Sillon par la nouvelle version, puis le rouvre. macOS peut ensuite redemander certaines autorisations (accès au disque, trousseau pour Discogs)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Install and Relaunch” replaces Sillon with the new version, then reopens it. macOS may then ask again for some permissions (disk access, keychain for Discogs)."
+          }
+        }
+      }
+    },
     "± %@" : {},
     "À importer" : {
       "localizations" : {
@@ -9132,6 +11956,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "To Import"
+          }
+        }
+      }
+    },
+    "À plat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat"
           }
         }
       }
@@ -9186,6 +12020,16 @@
         }
       }
     },
+    "Écoute tardive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Late Night"
+          }
+        }
+      }
+    },
     "Écoutes" : {
       "localizations" : {
         "en" : {
@@ -9196,12 +12040,112 @@
         }
       }
     },
+    "Écrire" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write"
+          }
+        }
+      }
+    },
+    "Écrire dans les fichiers" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write to Files"
+          }
+        }
+      }
+    },
+    "Écrire les infos DJ dans les fichiers ?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write DJ info to files?"
+          }
+        }
+      }
+    },
+    "Écrire les infos DJ dans les fichiers…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write DJ Info to Files…"
+          }
+        }
+      }
+    },
+    "Écrire les titres et les artistes (CD-Text)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write titles and artists (CD-Text)"
+          }
+        }
+      }
+    },
     "Écriture des tags dans les fichiers audio" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Writing tags in audio files"
+          }
+        }
+      }
+    },
+    "Écriture en attente" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write pending"
+          }
+        }
+      }
+    },
+    "Écriture en cours" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writing"
+          }
+        }
+      }
+    },
+    "Écritures en attente" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending Writes"
+          }
+        }
+      }
+    },
+    "Écritures non abandonnées" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writes Not Discarded"
+          }
+        }
+      }
+    },
+    "Écritures non lancées" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writes Not Started"
           }
         }
       }
@@ -9242,6 +12186,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Equalizer (active)"
+          }
+        }
+      }
+    },
+    "Égaliseur graphique" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graphic Equalizer"
+          }
+        }
+      }
+    },
+    "Égaliseur éteint : le son n'est pas modifié." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Equalizer off: the sound is not changed."
+          }
+        }
+      }
+    },
+    "Éjecter le disque à la fin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eject the disc when done"
+          }
+        }
+      }
+    },
+    "Électronique" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Electronic"
           }
         }
       }
@@ -9346,6 +12330,16 @@
         }
       }
     },
+    "… et %lld autres morceaux, traités de la même façon." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "… and %lld more tracks, handled the same way."
+          }
+        }
+      }
+    },
     "→" : {},
     "⌘Z annule." : {
       "localizations" : {
@@ -9353,6 +12347,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⌘Z undoes."
+          }
+        }
+      }
+    },
+    "♡ Pas aimé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "♡ Not loved"
+          }
+        }
+      }
+    },
+    "♥ Aimé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "♥ Loved"
           }
         }
       }

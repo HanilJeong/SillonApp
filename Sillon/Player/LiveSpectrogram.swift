@@ -159,7 +159,9 @@ struct LiveSoundInfo: View {
         .monospacedDigit()
         .foregroundStyle(.secondary)
         .lineLimit(1)
-        .fixedSize()
+        // Une largeur qui ne suit pas le format du morceau (« WAV · 1'411 kbps… » ou « MP3 · 320 kbps… ») : sinon les
+        // potards de l'égaliseur, à gauche, bougent à chaque changement de morceau. Elle se réduit dans une fenêtre étroite.
+        .frame(minWidth: 0, idealWidth: 200, maxWidth: 200, alignment: .leading)
         .task(id: Identity(track: player.current?.id, isAnalyzed: player.waveform != nil)) {
             stored = player.currentStoredTrack()
         }

@@ -46,9 +46,11 @@ public enum LocationFolder {
 
     /// Prépare le dossier `folder` (sous-dossiers et fichier d'identité).
     /// S'il est déjà un emplacement Sillon, on le retrouve tel quel.
-    public static func prepare(_ folder: URL, name: String) throws -> MusicLocation {
+    ///
+    /// `createMusicFolder` à `false` : pas de `Musique/` (un dossier de musique laissé où il est n'en a pas besoin).
+    public static func prepare(_ folder: URL, name: String, createMusicFolder: Bool = true) throws -> MusicLocation {
         let fileManager = FileManager.default
-        for subfolder in [music, archive, backups] {
+        for subfolder in (createMusicFolder ? [music] : []) + [archive, backups] {
             try fileManager.createDirectory(at: folder.appending(path: subfolder), withIntermediateDirectories: true)
         }
         if let existing = identity(of: folder) { return existing }

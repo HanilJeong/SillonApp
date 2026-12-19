@@ -7,13 +7,20 @@ struct ContentView: View {
     @Bindable var model: LibraryModel
     /// Un fichier choisi pour l'import, en attente de confirmation.
     @State private var pendingImport: URL?
+    /// Les morceaux qui portent des cues rekordbox, au moment de demander confirmation : ils seront mis de côté.
+    @State private var pendingImportCueTracks = 0
     /// Le visualiseur a mis la fenêtre en plein écran.
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.openWindow) private var openWindow
     /// La largeur de la colonne de gauche dans un thème maison, gardée d'un lancement à l'autre.
     @AppStorage("sidebarWidth") private var sidebarWidth = 260.0
 
     var body: some View {
         layout
+        // Le minimum de la fenêtre. La table de mixage ne tient pas dans la plus petite : ouverte, elle relève ce minimum
+        // et agrandit la fenêtre (sans dépasser l'écran). Un seul cadre : un second, autour, déciderait seul du minimum.
+        .frame(minWidth: mixerMinimum?.width ?? 900, minHeight: mixerMinimum?.height ?? 550)
+        .onChange(of: mixerMinimum) { _, size in if let size { Self.grow(toFit: size) } }
         .navigationTitle(model.selectionTitle)
         // De la musique glissée depuis le Finder, n'importe où dans la fenêtre.
         .dropDestination(for: URL.self) { urls, _ in
@@ -23,6 +30,16 @@ struct ContentView: View {
             return true
         }
         .onChange(of: undoManager, initial: true) { model.undoManager = undoManager }
+        // « Relire les infos du fichier » a trouvé des différences : leur fenêtre s'ouvre.
+        .onChange(of: model.fileChangesWindowRequests) { openWindow(id: FileChangesWindow.id) }
+        .onChange(of: model.cleanupWindowRequests) { openWindow(id: TagCleanupWindow.id) }
+        // La fenêtre fermée (croix rouge, ⌘W) pendant qu'un morceau joue : le mini lecteur prend le relais.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            guard let window = note.object as? NSWindow, window.identifier?.rawValue.hasPrefix("main") == true,
+                  model.player.isPlaying, !model.player.isMiniPlayerOpen else { return }
+            model.player.miniPlayerReplacesMain = true
+            openWindow(id: MiniPlayerWindow.id)
+        }
         .overlay {
             if let activity = model.activity {
                 VStack(spacing: 12) {
@@ -44,6 +61,7 @@ struct ContentView: View {
             if model.trackCount == 0, model.playlistTree.isEmpty {
                 model.importITunesLibrary(at: url)
             } else {
+                pendingImportCueTracks = (try? model.catalog.cueTrackCount()) ?? 0
                 pendingImport = url
             }
         }
@@ -52,7 +70,11 @@ struct ContentView: View {
                             presenting: pendingImport) { url in
             Button("Remplacer", role: .destructive) { model.importITunesLibrary(at: url) }
         } message: { _ in
-            Text("La bibliothèque de Sillon sera remplacée par le contenu de cet export. Aucun fichier de musique n'est touché.")
+            if pendingImportCueTracks > 0 {
+                Text("La bibliothèque de Sillon sera remplacée par le contenu de cet export. Aucun fichier de musique n'est touché. \(pendingImportCueTracks) morceaux ont des cues rekordbox : leurs cues seront gardés à part, pas rattachés aux nouveaux morceaux. Une copie de la bibliothèque actuelle est gardée dans les sauvegardes.")
+            } else {
+                Text("La bibliothèque de Sillon sera remplacée par le contenu de cet export. Aucun fichier de musique n'est touché.")
+            }
         }
         .sheet(item: $model.infoRequest) { request in
             InfoSheet(model: model, rows: request.rows).themedSheet()
@@ -72,6 +94,9 @@ struct ContentView: View {
         .sheet(item: $model.conversionRequest) { request in
             ConverterSheet(request: request, model: model).themedSheet()
         }
+        .sheet(item: $model.healthRequest) { request in
+            SetHealthSheet(request: request, model: model).themedSheet()
+        }
         .sheet(item: $model.coverSearch) { request in
             CoverSearchSheet(request: request, model: model).themedSheet()
         }
@@ -87,6 +112,7 @@ struct ContentView: View {
         .sheet(item: $model.smartEditor) { editor in
             SmartRulesSheet(editor: editor, save: model.saveSmartPlaylist, cancel: { model.smartEditor = nil }).themedSheet()
         }
+        .modifier(BackupSheets(model: model))
         .alert(relayTitle,
                isPresented: Binding(get: { model.relayOffer != nil }, set: { if !$0 { model.relayOffer = nil } }),
                presenting: model.relayOffer) { offer in
@@ -133,8 +159,7 @@ struct ContentView: View {
                 }
             }
             .background(WindowChromeRemover())
-            .toolbar(removing: .title)
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .hiddenWindowTitle()
             .ignoresSafeArea(.container, edges: .top)
         } else {
             NavigationSplitView {
@@ -144,7 +169,7 @@ struct ContentView: View {
                 detail
             }
             .searchable(text: $model.search, prompt: "Rechercher")
-            .toolbar { ToolbarItem { FilterButton(model: model) } }
+            .toolbar { ToolbarItem { FilterButton(model: model) }; ToolbarItem { MiniPlayerButton(player: model.player) } }
         }
     }
 
@@ -208,6 +233,32 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    /// La place qu'il faut à la table de mixage (et au dépliant EQ s'il est ouvert), sans dépasser l'écran ;
+    /// `nil` quand elle est fermée : le minimum habituel de la fenêtre vaut alors.
+    private var mixerMinimum: CGSize? {
+        guard model.mix.isShown else { return nil }
+        let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+        return CGSize(width: min(1400, screen.width), height: min(model.player.isEqualizerShown ? 919 : 799, screen.height - 40))
+    }
+
+    /// Le minimum empêche de réduire la fenêtre, mais ne l'agrandit pas : une fenêtre trop petite est agrandie vers le bas
+    /// et la droite (barre de titre comprise), sans sortir de l'écran.
+    private static func grow(toFit size: CGSize) {
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }),
+              !window.styleMask.contains(.fullScreen) else { return }
+        var frame = window.frame
+        let visible = window.screen?.visibleFrame ?? frame
+        let titleBar = window.contentView?.safeAreaInsets.top ?? 0
+        let wanted = CGSize(width: min(max(frame.width, size.width), visible.width),
+                            height: min(max(frame.height, size.height + titleBar), visible.height))
+        guard wanted != frame.size else { return }
+        frame.origin.y -= wanted.height - frame.height
+        frame.size = wanted
+        frame.origin.x = max(visible.minX, min(frame.minX, visible.maxX - frame.width))
+        frame.origin.y = max(visible.minY, min(frame.minY, visible.maxY - frame.height))
+        window.setFrame(frame, display: true, animate: true)
     }
 
     /// Rappelle que des morceaux n'ont pas de fichier, et propose de les relier.

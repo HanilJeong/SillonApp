@@ -103,7 +103,7 @@ extension LibraryModel {
     func applyRelease(_ release: Release, to rows: [Int64], assignment: [Int64: ReleaseTrack], choices: ReleaseChoices) {
         let stored = (try? catalog.tracks(rows: rows)) ?? [:]
         let tracks = Dictionary(uniqueKeysWithValues: assignment.compactMap { row, track in stored[row].map { ($0.track.id, track) } })
-        edit(rows) { track in
+        edit(rows, kind: .release, detail: ["source": release.source.externalIDKey, "id": release.id]) { track in
             release.apply(to: &track, as: tracks[track.id], choices: choices)
         }
     }

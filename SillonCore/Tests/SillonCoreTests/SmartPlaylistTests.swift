@@ -60,6 +60,27 @@ struct SmartPlaylistTests {
         #expect(try contents(SmartRules(conditions: [.init(.quality, .hasNoIssue)])) == [rows[0], rows[1], rows[3]])
     }
 
+    @Test func lesCoeursFiltrentEtSeTrient() throws {
+        try catalog.edit(rows: [rows[1], rows[3]]) { $0.isLoved = true }
+        #expect(try contents(SmartRules(conditions: [.init(.loved, .is)])) == [rows[1], rows[3]])
+        #expect(try contents(SmartRules(conditions: [.init(.loved, .isNot)])) == [rows[0], rows[2]])
+        // Les aimés d'abord, et entre eux la meilleure note.
+        var query = TrackQuery()
+        query.sortKey = .loved
+        query.ascending = false
+        #expect(try Array(catalog.trackRows(matching: query).prefix(2)) == [rows[3], rows[1]])
+    }
+
+    @Test func remixeurInvitesEtVersionFiltrent() throws {
+        try catalog.edit(rows: [rows[0]]) { $0.remixer = "Jeff Mills" }
+        try catalog.edit(rows: [rows[1]]) { $0.featuring = "Jeff Mills" }
+        try catalog.edit(rows: [rows[2]]) { $0.mixName = "Extended Mix" }
+        #expect(try contents(SmartRules(conditions: [.init(.remixer, .contains, text: "mills")])) == [rows[0]])
+        #expect(try contents(SmartRules(conditions: [.init(.featuring, .contains, text: "mills")])) == [rows[1]])
+        #expect(try contents(SmartRules(conditions: [.init(.mixName, .is, text: "extended mix")])) == [rows[2]])
+        #expect(try contents(SmartRules(conditions: [.init(.mixName, .doesNotContain, text: "extended")])) == [rows[0], rows[1], rows[3]])
+    }
+
     @Test func toutesOuUneSeule() throws {
         let conditions: [SmartCondition] = [.init(.genre, .is, text: "Techno"), .init(.bpm, .lessThan, number: 130)]
         #expect(try contents(SmartRules(match: .all, conditions: conditions)) == [rows[0]])

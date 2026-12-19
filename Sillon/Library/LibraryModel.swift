@@ -109,6 +109,12 @@ final class LibraryModel {
                 selection = newValue.first
                 return
             }
+            // Seules des playlists se choisissent à plusieurs : un ⌘-clic sur une autre ligne la choisit seule.
+            guard newValue.allSatisfy({ if case .playlist = $0 { true } else { false } }) else {
+                extraSelection = []
+                selection = newValue.subtracting(old).first ?? selection
+                return
+            }
             extraSelection = newValue
             // La ligne qu'on vient d'ajouter est celle qu'on affiche.
             if let added = newValue.subtracting(old).first {
@@ -129,6 +135,8 @@ final class LibraryModel {
     }
     /// Les artistes ou les genres à parcourir, selon ce qui est sélectionné à gauche.
     private(set) var groups: [TrackGroup] = []
+    /// Le nombre de morceaux de la ligne « Tous… » au-dessus des groupes, filtres compris (nil : toute la bibliothèque).
+    private(set) var groupsTotal: Int?
     /// L'album ouvert depuis la grille, s'il y en a un.
     var openedAlbum: AlbumSummary? {
         didSet { if openedAlbum != oldValue { resetSortAndRefresh() } }
@@ -188,6 +196,12 @@ final class LibraryModel {
     var deviceSyncJob: DeviceSyncJob?
     /// Des fichiers à convertir : la fenêtre « Convertir » est ouverte.
     var conversionRequest: ConversionRequest?
+    /// Une playlist dont la fenêtre « Bilan de santé » est ouverte.
+    var healthRequest: SetHealthRequest?
+    /// Sélectionne ces morceaux dans le tableau affiché ; faux s'il n'y a pas de tableau prêt.
+    @ObservationIgnored var selectRows: ([Int64]) -> Bool = { _ in false }
+    /// Des morceaux à sélectionner dès que le tableau aura chargé la liste qu'on vient d'ouvrir.
+    @ObservationIgnored var pendingSelection: [Int64] = []
     /// Le choix de la façon de relier les fichiers d'une ancienne bibliothèque (copier, déplacer, laisser en place).
     var linkRequest: LinkRequest?
     /// Un morceau dont la fenêtre « Spectrogramme » est ouverte.
@@ -232,6 +246,15 @@ final class LibraryModel {
     var bridgeTask: Task<Void, Never>?
     var inboxTask: Task<Void, Never>?
     var tagTask: Task<Void, Never>?
+    /// Les fichiers modifiés ailleurs dont les différences attendent une décision (voir `LibraryModel+FileChanges`).
+    var fileChanges: [FileChanges.Change] = []
+    /// La passe qui compare les empreintes de toute la bibliothèque, en tâche de fond.
+    @ObservationIgnored var fileScanTask: Task<Void, Never>?
+    /// Monte à chaque demande d'ouverture de la fenêtre des fichiers modifiés ailleurs : la fenêtre principale l'ouvre.
+    var fileChangesWindowRequests = 0
+    /// Les morceaux que la fenêtre « Nettoyer les tags » traite, fixés à l'ouverture ; `cleanupWindowRequests` monte à chaque demande.
+    var cleanupRows: [Int64] = []
+    var cleanupWindowRequests = 0
     var analysisTask: Task<Void, Never>?
     var coverTask: Task<Void, Never>?
     /// Morceaux dont le fichier n'a pas été trouvé en cherchant leur pochette : laissés de côté jusqu'au prochain lancement.
@@ -278,6 +301,8 @@ final class LibraryModel {
     var soulseekPending: [FileStamp] = []
     /// La fenêtre « À importer » des fichiers de Soulseek.
     var isShowingPendingImports = false
+    /// La fenêtre de sauvegarde ou de restauration ouverte (voir `LibraryModel+Backup`).
+    var backupSheet: BackupSheet?
     private var volumeObservers: [NSObjectProtocol] = []
     private var quitObserver: NSObjectProtocol?
     /// La prise où les IA se branchent (voir `MCPHandler`).
@@ -575,7 +600,7 @@ final class LibraryModel {
         // Chaque playlist ou album s'ouvre dans son ordre à lui.
         sortKey = nil
         ascending = true
-        refresh()
+        refresh(newView: true)
     }
 
     /// Une lettre de plus dans la recherche : on attend 150 ms sans frappe avant de relancer la liste.
@@ -599,7 +624,8 @@ final class LibraryModel {
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
-    func refresh(sameList: Bool = false) {
+    /// `newView` : on vient d'ouvrir une autre vue ; la liste de la précédente ne doit pas rester affichée sous son titre.
+    func refresh(sameList: Bool = false, newView: Bool = false) {
         if !sameList { listVersion += 1 }
         // Un changement de liste a déjà pris la recherche en compte : la frappe en attente n'a plus rien à relancer.
         searchTask?.cancel()
@@ -625,15 +651,35 @@ final class LibraryModel {
 
         let grouping = grouping
         let finalQuery = shownQuery
+        // Un album ouvert ou une playlist n'ont que quelques morceaux : lus tout de suite, sinon la liste
+        // d'avant reste affichée le temps d'une image, en attendant la lecture en arrière-plan.
+        var isPlainPlaylist: Bool { if case .playlist = selection { !isShowingSmartPlaylist } else { false } }
+        if grouping == nil, openedAlbum != nil || isPlainPlaylist, let found = try? catalog.trackRows(matching: finalQuery) {
+            rows = found
+            rowsVersion += 1
+            groups = []
+            return
+        }
+        // Une grande vue se lit en arrière-plan : d'ici là, rien plutôt que la liste de la vue d'avant.
+        if newView {
+            rows = []
+            rowsVersion += 1
+            groups = []
+            groupsTotal = nil
+        }
         refreshTask = Task {
             // Trier toute la bibliothèque prend ~0,15 s : hors du fil principal.
             let result = await Self.background {
-                (try catalog.trackRows(matching: finalQuery), try grouping.map { try catalog.groups(by: $0, filters: filters) } ?? [])
+                var filtered = TrackQuery(scope: .allTracks)
+                filtered.filters = filters
+                return (try catalog.trackRows(matching: finalQuery), try grouping.map { try catalog.groups(by: $0, filters: filters) } ?? [],
+                        grouping == nil || filters.isEmpty ? nil : try catalog.trackRows(matching: filtered).count)
             }
             guard !Task.isCancelled, let result else { return }
             rows = result.0
             rowsVersion += 1
             groups = result.1
+            groupsTotal = result.2
             // L'artiste ou le genre choisi n'existe plus (renommé, par exemple) : retour à tous.
             // Un filtre peut vider un groupe sans qu'il ait disparu : on le garde alors.
             if !filter.isActive, let browsedName, !groups.contains(where: { $0.name == browsedName }) { self.browsedName = nil }

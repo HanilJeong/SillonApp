@@ -11,6 +11,8 @@ struct SourceImportSheet: View {
     /// Logiciels installés dont la bibliothèque demande d'abord un export.
     @State private var needsExport: Set<SourceDetector.Software> = []
     @State private var isSearching = true
+    /// Ce que Sillon fait de la musique : la copier dans son dossier, ou la laisser où elle est.
+    @State private var mode = FileAdoption.Mode.copy
 
     /// Une bibliothèque trouvée ou choisie, lue en arrière-plan avant d'être proposée.
     struct Candidate: Identifiable {
@@ -28,9 +30,19 @@ struct SourceImportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Venir d'un autre logiciel").font(.title3.weight(.semibold))
-            Text("Sillon reprend toute la collection, les playlists (contenu, ordre, dossiers), les notes, les écoutes, les dates d'ajout et les commentaires. Rien n'est modifié dans l'autre logiciel : la musique est copiée dans le dossier Sillon.")
+            Text("Sillon reprend toute la collection, les playlists (contenu, ordre, dossiers), les notes, les écoutes, les dates d'ajout et les commentaires. Rien n'est modifié dans l'autre logiciel.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Picker("", selection: $mode) {
+                choice("Copier dans Sillon",
+                       "Sillon garde sa propre copie de la musique dans son dossier et devient l'application principale. L'autre logiciel continue de fonctionner avec ses fichiers : il y a alors deux dossiers de musique.")
+                    .tag(FileAdoption.Mode.copy)
+                choice("Laisser les fichiers où ils sont",
+                       "Rien n'est copié : un seul dossier de musique. Sillon sert de boîte à outils, et l'autre logiciel garde ses chemins et ses cues. Attention : supprimer un morceau dans Sillon met alors le fichier lui-même à la corbeille.")
+                    .tag(FileAdoption.Mode.inPlace)
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -57,6 +69,14 @@ struct SourceImportSheet: View {
         .task { await search() }
     }
 
+    private func choice(_ title: LocalizedStringKey, _ text: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.bottom, 6)
+    }
+
     // MARK: - Trouvé sur ce Mac
 
     @ViewBuilder private var found: some View {
@@ -73,7 +93,7 @@ struct SourceImportSheet: View {
                         ProgressView().controlSize(.small)
                     case .ready(let result, _):
                         Button("Importer") {
-                            model.importLibrary(result, from: candidate.source)
+                            model.importLibrary(result, from: candidate.source, mode: mode)
                             dismiss()
                         }
                         .prominentButton()

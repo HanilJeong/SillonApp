@@ -23,6 +23,13 @@ public enum MusicImporter {
         /// Fichiers laissés tels quels : le morceau semble déjà là, mais son fichier est sur un disque
         /// non branché, donc impossible de dire lequel est le meilleur.
         public var uncertain: [URL] = []
+        /// Le morceau qui a reçu chaque fichier, seulement quand c'est certain : un nouveau morceau, ou un seul morceau
+        /// qui prend ce meilleur fichier. Pas pour une feuille cue ni un fichier de plusieurs musiques de jeux (plusieurs
+        /// morceaux), ni pour un fichier laissé de côté. Sert à rattacher les cues d'un autre logiciel sans deviner.
+        public var rows: [URL: Int64] = [:]
+        /// Fichiers laissés tels quels : meilleurs que celui d'un morceau qui porte des cues rekordbox. Le remplacer
+        /// décalerait peut-être les cues : cela passe par « Remplacer le fichier… », qui prévient.
+        public var withCues: [URL] = []
     }
 
     /// Les fichiers audio parmi `sources` (des fichiers ou des dossiers, sous-dossiers compris).
@@ -75,7 +82,17 @@ public enum MusicImporter {
         return (pieces, [file])
     }
 
+    /// Vrai si le fichier donne plusieurs morceaux (une feuille cue, ou plusieurs musiques de jeux) : il est découpé,
+    /// donc jamais relié tel quel à un morceau.
+    public static func isSplit(_ file: URL) -> Bool {
+        file.pathExtension.lowercased() == "cue" || SoundFile.gameTrackCount(of: file) > 1
+    }
+
     /// Ajoute `files` à la bibliothèque rangée dans `locationFolder`.
+    ///
+    /// `linked` : des fichiers qui restent où ils sont. Un fichier de ce dictionnaire n'est pas copié, le morceau est relié à
+    /// l'endroit indiqué (déjà un emplacement du catalogue). Si la bibliothèque a déjà ce morceau, rien n'est remplacé : un
+    /// fichier relié n'en remplace jamais un autre, et n'est jamais compté parmi les fichiers « traités » (`handled`).
     ///
     /// Un morceau déjà présent (même titre, même artiste, même durée) n'est pas ajouté une
     /// seconde fois. Si le nouveau fichier est de meilleure qualité, il prend la place de
@@ -83,13 +100,14 @@ public enum MusicImporter {
     /// l'ancien fichier part dans `Archive/`.
     public static func add(
         _ files: [URL], into locationFolder: URL, location: MusicLocation, catalog: Catalog, date: Date = Date(),
-        progress: @Sendable (_ done: Int, _ total: Int) -> Void = { _, _ in }
+        linked: [URL: FileReference] = [:], progress: @Sendable (_ done: Int, _ total: Int) -> Void = { _, _ in }
     ) async throws -> Report {
         var report = Report()
         var usedPaths = try catalog.usedPaths(in: location.id)
 
         /// Copie `file` dans la bibliothèque, rangé d'après `track`, sans jamais écraser un autre fichier.
         func store(_ file: URL, for track: Track) throws -> FileReference {
+            if let reference = linked[file] { return reference }
             let artist = track.albumArtist ?? (track.isCompilation ? "Compilations" : track.artist)
             let folder = [LocationFolder.music, FileAdoption.folderName(artist, fallback: "Artiste inconnu"),
                           FileAdoption.folderName(track.album, fallback: "Album inconnu")].joined(separator: "/")
@@ -107,7 +125,7 @@ public enum MusicImporter {
             let scratch = FileManager.default.temporaryDirectory.appending(path: "Sillon-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: scratch) }
             var pieces: [URL], originals: [URL]
-            var isUnreadable = false, isUncertain = false
+            var isUnreadable = false, isUncertain = false, isHeldForCues = false
             do {
                 (pieces, originals) = try Self.pieces(of: original, scratch: scratch)
             } catch {
@@ -118,6 +136,10 @@ public enum MusicImporter {
                 originals = pieces
                 guard !pieces.isEmpty else { continue }
             }
+
+            // Un fichier entier, pas découpé : le morceau qui le reçoit est connu sans hésiter.
+            let isWhole = pieces == [original]
+            let reference = isWhole ? linked[original] : nil
 
             /// Ajoute un morceau, ou donne son fichier à un morceau déjà là s'il est meilleur.
             func addOne(_ file: URL) async throws {
@@ -130,8 +152,21 @@ public enum MusicImporter {
                 if duplicates.isEmpty {
                     track.dateAdded = date
                     track.releaseState = .toLookUp
-                    try catalog.add(track, file: try store(file, for: track))
+                    // Un fichier relié sur place : sa racine est ce qui reste quand on retire le chemin relatif.
+                    var folders = [location.id: locationFolder]
+                    if let reference {
+                        folders[reference.locationID] = (0..<reference.path.split(separator: "/").count)
+                            .reduce(original) { url, _ in url.deletingLastPathComponent() }
+                    }
+                    let row = try catalog.add(track, file: try store(file, for: track), stampingIn: folders)
+                    if isWhole { report.rows[original] = row }
                     report.added += 1
+                    return
+                }
+
+                // Un fichier laissé où il est ne remplace rien : il ne se copie pas dans la bibliothèque.
+                if reference != nil {
+                    report.alreadyThere += 1
                     return
                 }
 
@@ -162,7 +197,10 @@ public enum MusicImporter {
                     }
                     upgraded.append(row)
                 }
-                if upgraded.isEmpty {
+                if !upgraded.isEmpty, try catalog.cueTrackCount(rows: upgraded) > 0 {
+                    // Un morceau qui porte des cues n'est jamais remplacé d'office : le nouveau fichier peut les décaler.
+                    isHeldForCues = true
+                } else if upgraded.isEmpty {
                     report.alreadyThere += 1
                     // Rien n'a pu être comparé : le fichier n'est pas « traité », il ne partira pas à la corbeille.
                     if isUnsure { isUncertain = true }
@@ -170,6 +208,7 @@ public enum MusicImporter {
                     try await FileReplacement.replace(rows: upgraded, with: file, convertForCDJ: false, into: locationFolder,
                                                       location: location, catalog: catalog,
                                                       locations: [location.id: locationFolder], usedPaths: &usedPaths)
+                    if isWhole, upgraded.count == 1 { report.rows[original] = upgraded[0] }
                     if isRestored { report.restored.append(track.title) } else { report.upgraded.append(track.title) }
                 }
             }
@@ -179,9 +218,11 @@ public enum MusicImporter {
             }
             if isUnreadable {
                 if !report.unreadable.contains(original) { report.unreadable.append(original) }
+            } else if isHeldForCues {
+                report.withCues.append(original)
             } else if isUncertain {
                 report.uncertain.append(original)
-            } else {
+            } else if reference == nil {
                 report.handled += originals
             }
         }
@@ -202,12 +243,17 @@ public enum MusicImporter {
         return candidate
     }
 
+    /// Où `archive` rangera ce fichier (un nom libre dans `Archive/`), ou `nil` s'il n'est pas là.
+    static func archivePath(for file: FileReference, in folder: URL) -> String? {
+        guard FileManager.default.fileExists(atPath: folder.appending(path: file.path).path) else { return nil }
+        let relative = file.path.hasPrefix(LocationFolder.music + "/") ? String(file.path.dropFirst(LocationFolder.music.count + 1)) : file.path
+        return freePath(LocationFolder.archive + "/" + relative, in: folder, avoiding: [])
+    }
+
     /// Déplace un fichier de `Musique/` vers `Archive/`, au même endroit : rien n'est jamais supprimé.
     static func archive(_ file: FileReference, in folder: URL) throws {
         let source = folder.appending(path: file.path)
-        guard FileManager.default.fileExists(atPath: source.path) else { return }
-        let relative = file.path.hasPrefix(LocationFolder.music + "/") ? String(file.path.dropFirst(LocationFolder.music.count + 1)) : file.path
-        let path = freePath(LocationFolder.archive + "/" + relative, in: folder, avoiding: [])
+        guard let path = archivePath(for: file, in: folder) else { return }
         let destination = folder.appending(path: path)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: source, to: destination)

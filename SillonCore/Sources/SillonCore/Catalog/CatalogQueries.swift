@@ -124,6 +124,8 @@ public struct TrackQuery: Hashable, Sendable {
         case format, bitRate, sampleRate, bitDepth
         case lastPlayed, composer, comments, grouping
         case label, catalogNumber, country
+        case remixer, featuring, mixName
+        case loved
     }
 
     public var scope: Scope
@@ -146,8 +148,13 @@ extension Catalog {
     // MARK: - Écrire
 
     /// Remplace tout le contenu du catalogue par `library`.
-    public func replaceContents(with library: Library) throws {
+    ///
+    /// `backups` : où déposer une copie du catalogue juste avant. Les cues rekordbox des morceaux remplacés sont mis
+    /// de côté (`cueStash`), pas effacés.
+    public func replaceContents(with library: Library, backups: URL? = nil) throws {
+        if let backups { try backUp(into: backups, force: true) }
         try db.write { db in
+            try Self.stashCues(db, rows: nil, reason: .iTunesReimport)
             try PlaylistEntryRecord.deleteAll(db)
             try PlaylistRecord.deleteAll(db)
             try TrackRecord.deleteAll(db)
@@ -157,6 +164,10 @@ extension Catalog {
                 var record = TrackRecord(track: track)
                 try record.insert(db)
                 trackRows[track.id] = record.rowID
+                // Le catalogue vient d'être vidé, l'historique d'avant est parti avec les morceaux : chacun repart de sa première ligne.
+                try Self.record(db, row: record.rowID!, kind: .added,
+                                detail: track.sourceLocation.map { ["sourceLocation": $0.absoluteString] },
+                                date: track.dateAdded ?? Date())
             }
 
             // Les playlists d'abord, leurs parents ensuite : un dossier peut
@@ -239,7 +250,9 @@ extension Catalog {
     public func trackRows(matching query: TrackQuery) throws -> [Int64] {
         var (sql, arguments, naturalOrder) = try rowsSQL(query)
         if let key = query.sortKey {
-            naturalOrder = Self.order(by: key, ascending: query.ascending)
+            // À égalité complète (un morceau deux fois dans une playlist), l'ordre de la vue départage :
+            // ses places restent dans l'ordre de la playlist, d'un tri à l'autre.
+            naturalOrder = Self.order(by: key, ascending: query.ascending) + ", " + naturalOrder
         } else if !query.ascending {
             naturalOrder += " DESC"
         }
@@ -536,38 +549,57 @@ extension Catalog {
         }
     }
 
-    /// Relie des morceaux (par numéro de ligne) à leur fichier.
-    public func setFiles(_ files: [Int64: FileReference]) throws {
-        try db.write { db in
-            var locationRows: [MusicLocation.ID: Int64] = [:]
-            for (trackRow, file) in files {
-                if locationRows[file.locationID] == nil {
-                    locationRows[file.locationID] = try Int64.fetchOne(
-                        db, sql: "SELECT rowID FROM location WHERE id = ?", arguments: [file.locationID.uuidString])
-                }
-                guard let locationRow = locationRows[file.locationID] else { continue }
-                let previous = try Row.fetchOne(db, sql: "SELECT locationRowID, path FROM trackFile WHERE trackRowID = ?", arguments: [trackRow])
-                try db.execute(sql: "INSERT OR REPLACE INTO trackFile (trackRowID, locationRowID, path) VALUES (?, ?, ?)",
-                               arguments: [trackRow, locationRow, file.path])
-                // Un autre fichier (une meilleure version, par exemple) sera analysé à nouveau.
-                if let previous, previous[0] as Int64 != locationRow || previous[1] as String != file.path {
-                    try db.execute(sql: "UPDATE analysis SET version = 0 WHERE trackRowID = ?", arguments: [trackRow])
-                    try db.execute(sql: "DELETE FROM cover WHERE trackRowID = ?", arguments: [trackRow])
-                }
+    /// Relie des morceaux (par numéro de ligne) à leur fichier. Le registre note le changement de fichier
+    /// (`kind` et `detail` disent pourquoi : un remplacement, par exemple).
+    /// `folders` : les dossiers des emplacements, pour noter l'empreinte des fichiers (`FileFingerprint`) maintenant qu'ils sont posés ;
+    /// sans eux, l'empreinte est « pas encore connue » et la prochaine passe la note.
+    public func setFiles(_ files: [Int64: FileReference], kind: TrackEvent.Kind = .file, detail: [String: String]? = nil,
+                         stampingIn folders: [MusicLocation.ID: URL] = [:]) throws {
+        try db.write { db in try Self.link(files, db, kind: kind, detail: detail, folders: folders) }
+    }
+
+    /// `kind` à `nil` : pas de ligne au registre (un morceau qu'on vient d'ajouter a déjà sa ligne « ajout »).
+    private static func link(_ files: [Int64: FileReference], _ db: Database, kind: TrackEvent.Kind?, detail: [String: String]?,
+                             folders: [MusicLocation.ID: URL] = [:]) throws {
+        let now = Date()
+        var locationRows: [MusicLocation.ID: Int64] = [:]
+        for (trackRow, file) in files {
+            if locationRows[file.locationID] == nil {
+                locationRows[file.locationID] = try Int64.fetchOne(
+                    db, sql: "SELECT rowID FROM location WHERE id = ?", arguments: [file.locationID.uuidString])
+            }
+            guard let locationRow = locationRows[file.locationID] else { continue }
+            let previous = try Row.fetchOne(db, sql: "SELECT locationRowID, path FROM trackFile WHERE trackRowID = ?", arguments: [trackRow])
+            try db.execute(sql: "INSERT OR REPLACE INTO trackFile (trackRowID, locationRowID, path) VALUES (?, ?, ?)",
+                           arguments: [trackRow, locationRow, file.path])
+            // L'empreinte, prise une fois le fichier en place ; le `INSERT OR REPLACE` ci-dessus l'avait remise à « inconnue ».
+            if let folder = folders[file.locationID], let stamp = FileFingerprint(of: folder.appending(path: file.path)) {
+                try db.execute(sql: "UPDATE trackFile SET size = ?, modified = ? WHERE trackRowID = ?",
+                               arguments: [stamp.size, stamp.modified.timeIntervalSince1970, trackRow])
+            }
+            let isNew = previous.map { $0[0] as Int64 != locationRow || $0[1] as String != file.path } ?? true
+            if let kind, isNew {
+                try record(db, row: trackRow, kind: kind, field: "file", old: previous?[1], new: file.path, detail: detail, date: now)
+            }
+            // Un autre fichier (une meilleure version, par exemple) sera analysé à nouveau.
+            if previous != nil, isNew {
+                try db.execute(sql: "UPDATE analysis SET version = 0 WHERE trackRowID = ?", arguments: [trackRow])
+                try db.execute(sql: "DELETE FROM cover WHERE trackRowID = ?", arguments: [trackRow])
             }
         }
     }
 
     /// Ajoute un morceau et son fichier ; rend son numéro de ligne.
     @discardableResult
-    public func add(_ track: Track, file: FileReference) throws -> Int64 {
-        let row = try db.write { db in
+    public func add(_ track: Track, file: FileReference, stampingIn folders: [MusicLocation.ID: URL] = [:]) throws -> Int64 {
+        try db.write { db in
             var record = TrackRecord(track: track)
             try record.insert(db)
-            return record.rowID!
+            let row = record.rowID!
+            try Self.record(db, row: row, kind: .added, detail: ["file": file.path], date: track.dateAdded ?? Date())
+            try Self.link([row: file], db, kind: nil, detail: nil, folders: folders)
+            return row
         }
-        try setFiles([row: file])
-        return row
     }
 
     /// Les morceaux du catalogue qui sont le même enregistrement que `track` : même titre et
@@ -779,11 +811,12 @@ extension Catalog {
         case .year: return "track.year \(direction), \(withinAlbum)"
         case .duration: return "track.duration \(direction)"
         case .rating: return "track.rating \(direction), track.artist \(textOrder), \(withinAlbum)"
+        case .loved: return "track.isLoved \(direction), track.rating \(direction), track.artist \(textOrder), \(withinAlbum)"
         case .playCount: return "track.playCount \(direction), track.title \(textOrder)"
         case .dateAdded: return "track.dateAdded \(direction), \(withinAlbum)"
         // Les morceaux jamais lus à la fin.
         case .lastPlayed: return "track.lastPlayed IS NULL, track.lastPlayed \(direction), \(withinAlbum)"
-        case .composer, .comments, .grouping, .label, .catalogNumber, .country:
+        case .composer, .comments, .grouping, .label, .catalogNumber, .country, .remixer, .featuring, .mixName:
             return "track.\(key.rawValue) \(textOrder) \(direction), track.artist \(textOrder), \(withinAlbum)"
         // Les morceaux pas encore analysés viennent toujours à la fin.
         case .bpm:

@@ -115,6 +115,8 @@ extension LibraryModel {
     /// De nouveaux résultats d'analyse : le tableau se redessine, et la liste « Contrôle qualité » se met à jour.
     private func analysisResultsChanged() {
         contentVersion += 1
+        // Le BPM et la tonalité trouvés vont dans le fichier (seulement s'ils ont changé).
+        writePendingTags()
         let count = (try? catalog.qualityIssueCount()) ?? qualityIssueCount
         if count != qualityIssueCount {
             qualityIssueCount = count
@@ -170,9 +172,11 @@ extension LibraryModel {
     /// Analyse tout de suite le morceau `row` (celui qu'on vient de lancer), pour afficher sa forme d'onde.
     func analyzeNow(_ row: Int64) {
         guard (try? catalog.isAnalyzed(row: row)) == false,
-              let file = try? catalog.tracks(rows: [row])[row]?.file, let url = url(for: file) else { return }
+              let stored = try? catalog.tracks(rows: [row])[row], let url = url(for: stored.file) else { return }
+        let trackID = stored.track.id
         Task { [catalog] in
-            let found = await Task.detached(priority: .userInitiated) { Self.analyze(url, row: row, catalog: catalog) }.value
+            // Le résultat n'est rangé que sur le même morceau : la bibliothèque a pu être remplacée pendant l'analyse.
+            let found = await Task.detached(priority: .userInitiated) { Self.analyze(url, row: row, catalog: catalog, trackID: trackID) }.value
             guard found else { return }
             analysisBacklog = max(0, analysisBacklog - 1)
             analysisResultsChanged()
@@ -189,32 +193,39 @@ extension LibraryModel {
         return (row, found, size)
     }
 
-    nonisolated private static func analyze(_ url: URL, row: Int64, catalog: Catalog) -> Bool {
+    nonisolated private static func analyze(_ url: URL, row: Int64, catalog: Catalog, trackID: Track.ID? = nil) -> Bool {
         guard FileManager.default.fileExists(atPath: url.path) else { return false }
         // Un fichier illisible est noté comme analysé, sans résultat, pour ne pas réessayer sans fin.
-        try? catalog.saveAnalysis(try? TrackAnalyzer.analyze(url), row: row)
+        try? catalog.saveAnalysis(try? TrackAnalyzer.analyze(url), row: row, ifTrack: trackID)
         return true
     }
 
     /// Double ou divise par deux le BPM des morceaux : l'analyse a trouvé la moitié ou le double du tempo.
     func multiplyBPM(of rows: [Int64], by factor: Double) {
-        guard let old = try? catalog.multiplyBPM(rows: rows, by: factor), !old.isEmpty else { return }
-        registerUndo(ofBPM: old)
-        bpmChanged()
+        // Aucun BPM dans la sélection : rien n'a changé, on le fait entendre.
+        let wasEdited = (try? catalog.bpmEdited(rows: rows)) ?? [:]
+        guard let old = try? catalog.multiplyBPM(rows: rows, by: factor), !old.isEmpty else { return NSSound.beep() }
+        registerUndo(ofBPM: old, edited: wasEdited)
+        bpmChanged(Array(old.keys))
     }
 
-    private func registerUndo(ofBPM values: [Int64: Double]) {
+    /// `edited` : l'état « corrigé à la main » à remettre avec les valeurs (absent : corrigé).
+    private func registerUndo(ofBPM values: [Int64: Double], edited: [Int64: Bool] = [:]) {
         undoManager?.registerUndo(withTarget: self) { model in
-            guard let redo = try? model.catalog.setBPM(values) else { return }
-            model.registerUndo(ofBPM: redo)
-            model.bpmChanged()
+            let current = (try? model.catalog.bpmEdited(rows: Array(values.keys))) ?? [:]
+            guard let redo = try? model.catalog.setBPM(values, edited: edited) else { return }
+            model.registerUndo(ofBPM: redo, edited: current)
+            model.bpmChanged(Array(redo.keys))
         }
         undoManager?.setActionName(String(localized: "Modifier le BPM"))
     }
 
-    private func bpmChanged() {
+    private func bpmChanged(_ rows: [Int64]) {
         contentVersion += 1
         if sortKey == .bpm { refresh(sameList: true) }
+        // Une platine qui a chargé le morceau prend le nouveau BPM (Sync, boucles, écho), comme après une analyse.
+        for row in rows { mix.analysisFinished(row) }
+        writePendingTags()
     }
 }
 

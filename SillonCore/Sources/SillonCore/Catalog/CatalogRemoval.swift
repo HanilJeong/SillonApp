@@ -59,7 +59,7 @@ extension Catalog {
     }
 
     /// Vrai si un morceau autre que `rows` est relié à ce fichier.
-    private func isUsed(_ file: FileReference, besides rows: Set<Int64>) throws -> Bool {
+    func isUsed(_ file: FileReference, besides rows: Set<Int64>) throws -> Bool {
         try db.read { db in
             try Bool.fetchOne(db, sql: """
                 SELECT EXISTS (SELECT 1 FROM trackFile JOIN location ON location.rowID = trackFile.locationRowID

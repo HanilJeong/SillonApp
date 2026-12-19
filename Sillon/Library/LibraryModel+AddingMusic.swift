@@ -72,8 +72,13 @@ extension LibraryModel {
     /// Les emplacements joignables, dans un ordre stable : l'original d'abord, puis par nom de dossier.
     private var reachableLocations: [(MusicLocation, URL)] {
         let original = Self.originalFolder?.standardizedFileURL.path
+        // Un emplacement sans `Musique/` (un dossier de musique laissé où il est) ne reçoit la musique ajoutée qu'à défaut d'un autre.
+        func rank(_ folder: URL) -> (Int, Int, String) {
+            (folder.standardizedFileURL.path != original ? 1 : 0,
+             FileManager.default.fileExists(atPath: folder.appending(path: LocationFolder.music).path) ? 0 : 1, folder.path)
+        }
         return availableLocations.values
-            .sorted { ($0.standardizedFileURL.path != original ? 1 : 0, $0.path) < ($1.standardizedFileURL.path != original ? 1 : 0, $1.path) }
+            .sorted { rank($0) < rank($1) }
             .compactMap { folder in LocationFolder.identity(of: folder).map { ($0, folder) } }
             .filter { availableLocations[$0.0.id] == $0.1 }
     }
@@ -153,13 +158,13 @@ extension LibraryModel {
                               message: String(localized: "Sillon ajoute les MP3, M4A, AIFF, WAV, FLAC, Ogg, Opus, WMA et autres formats audio, ainsi que les feuilles cue."))
             }
             let report = try await MusicImporter.add(files, into: folder, location: location, catalog: catalog, progress: progress)
-            if let processed { await processed(report.handled + report.unreadable + report.uncertain) }
+            if let processed { await processed(report.handled + report.unreadable + report.uncertain + report.withCues) }
             if fromInbox {
                 // Ces fichiers sont maintenant dans la bibliothèque (ou y étaient déjà) : le dossier se vide,
                 // par la corbeille pour ne jamais rien perdre.
                 for file in report.handled { try? FileManager.default.trashItem(at: file, resultingItemURL: nil) }
                 Self.trashEmptyFolders(in: inboxFolder)
-                await MainActor.run { self.inboxIgnored.formUnion(report.unreadable + report.uncertain) }
+                await MainActor.run { self.inboxIgnored.formUnion(report.unreadable + report.uncertain + report.withCues) }
             }
             return Self.notice(for: report)
         } failureTitle: {
@@ -203,6 +208,11 @@ extension LibraryModel {
             lines.append(report.uncertain.count == 1
                 ? String(localized: "1 fichier laissé à sa place : ce morceau semble déjà dans la bibliothèque, sur un disque non branché.")
                 : String(localized: "\(report.uncertain.count) fichiers laissés à leur place : ces morceaux semblent déjà dans la bibliothèque, sur un disque non branché."))
+        }
+        if !report.withCues.isEmpty {
+            lines.append(report.withCues.count == 1
+                ? String(localized: "1 fichier laissé à sa place : il est meilleur que celui d'un morceau qui a des cues rekordbox. Pour le remplacer, passer par « Remplacer le fichier… », qui prévient du décalage possible des cues.")
+                : String(localized: "\(report.withCues.count) fichiers laissés à leur place : ils sont meilleurs que ceux de morceaux qui ont des cues rekordbox. Pour les remplacer, passer par « Remplacer des fichiers par lot… », qui prévient du décalage possible des cues."))
         }
         if !report.unreadable.isEmpty {
             lines.append(report.unreadable.count == 1 ? String(localized: "1 fichier illisible : \(report.unreadable[0].lastPathComponent).")

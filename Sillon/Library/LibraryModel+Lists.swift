@@ -7,6 +7,9 @@ import SillonCore
 /// quand ils sont lâchés sur elle-même.
 enum OwnDrag {
     @MainActor static var isActive = false
+    /// Les morceaux glissés depuis le tableau, dans l'ordre affiché : la colonne de gauche reçoit les lignes
+    /// dans un ordre quelconque, et s'en sert pour remettre le bon.
+    @MainActor static var rows: [Int64] = []
 }
 
 extension LibraryModel {

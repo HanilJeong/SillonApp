@@ -116,7 +116,8 @@ private struct MixDeckView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(deck.track?.title ?? String(localized: "Glisser un morceau ici"))
                     .fontWeight(.medium).lineLimit(1)
-                Text(deck.track?.artist ?? String(localized: "ou clic droit → Charger sur la platine \(deck.label)"))
+                // Un morceau chargé sans artiste laisse la ligne vide : la consigne ne vaut que pour une platine vide.
+                Text(deck.track.map { $0.artist ?? "" } ?? String(localized: "ou clic droit → Charger sur la platine \(deck.label)"))
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -148,6 +149,8 @@ private struct MixDeckView: View {
                 .menuStyle(.borderlessButton)
                 .font(.caption)
                 .fixedSize()
+                .padding(.horizontal, 3)
+                .background(Color.black.opacity(0.6))
                 .padding(2)
                 .help("Combien de mesures montre la forme d'onde zoomée")
             }

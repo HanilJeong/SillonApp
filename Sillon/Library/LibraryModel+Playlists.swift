@@ -11,6 +11,11 @@ extension LibraryModel {
         isShowingPlaylist && !isShowingSmartPlaylist && openedAlbum == nil && search.isEmpty && sortKey == nil && ascending
     }
 
+    /// Une playlist ordinaire affichée, même cherchée ou triée : on peut en retirer des morceaux (pas les réordonner).
+    var canRemoveFromShownPlaylist: Bool {
+        isShowingPlaylist && !isShowingSmartPlaylist && openedAlbum == nil
+    }
+
     /// La playlist affichée est intelligente : son contenu se calcule, il ne se modifie pas à la main.
     var isShowingSmartPlaylist: Bool {
         if case .playlist(let id) = selection { summaries[id]?.isSmart == true } else { false }
@@ -129,6 +134,30 @@ extension LibraryModel {
         setEntries(kept, of: id, actionName: String(localized: "Retirer de la playlist"))
     }
 
+    /// Retire de la playlist affichée, cherchée ou triée, les lignes affichées `indexes`. La k-ième ligne d'un morceau
+    /// présent plusieurs fois est sa k-ième place dans la playlist : la recherche garde l'ordre, et le tri départage
+    /// ses places (mêmes valeurs) par l'ordre de la playlist (`Catalog.trackRows`).
+    func removeFromShownPlaylist(shownIndexes indexes: IndexSet) {
+        guard canRemoveFromShownPlaylist, case .playlist(let id) = selection,
+              let current = try? catalog.trackRows(matching: TrackQuery(scope: .playlist(id))) else { return }
+        struct Place: Hashable { let row: Int64; let occurrence: Int }
+        var seen: [Int64: Int] = [:], chosen = Set<Place>()
+        // L'ordre de la playlist à l'envers : on compte les places depuis le bas.
+        let shown = sortKey == nil && !ascending ? Array(rows.enumerated().reversed()) : Array(rows.enumerated())
+        for (index, row) in shown {
+            let occurrence = seen[row, default: 0]
+            seen[row] = occurrence + 1
+            if indexes.contains(index) { chosen.insert(Place(row: row, occurrence: occurrence)) }
+        }
+        seen = [:]
+        let kept = current.filter { row in
+            let occurrence = seen[row, default: 0]
+            seen[row] = occurrence + 1
+            return !chosen.contains(Place(row: row, occurrence: occurrence))
+        }
+        setEntries(kept, of: id, actionName: String(localized: "Retirer de la playlist"))
+    }
+
     /// Déplace les lignes `indexes` de la playlist affichée juste avant la ligne `destination`.
     func moveInShownPlaylist(from indexes: IndexSet, to destination: Int) {
         guard let (id, current) = shownPlaylistEntries else { return }
@@ -141,8 +170,10 @@ extension LibraryModel {
     /// ou une playlist sur un dossier (`target` à `nil` : hors de tout dossier).
     func drop(_ items: [String], onto target: Playlist.ID?) -> Bool {
         // Un album glissé apporte plusieurs numéros de ligne, séparés par des virgules.
-        let trackRows = items.filter { $0.hasPrefix(DragPayload.tracks) }
+        var trackRows = items.filter { $0.hasPrefix(DragPayload.tracks) }
             .flatMap { $0.dropFirst(DragPayload.tracks.count).split(separator: ",").compactMap { Int64($0) } }
+        // Plusieurs lignes du tableau arrivent dans le désordre : ce sont celles du glisser en cours, on reprend leur ordre.
+        if trackRows.count > 1, trackRows.sorted() == OwnDrag.rows.sorted() { trackRows = OwnDrag.rows }
         let playlists = items.compactMap { $0.hasPrefix(DragPayload.playlist) ? UUID(uuidString: String($0.dropFirst(DragPayload.playlist.count))) : nil }
         let targetIsFolder = target.flatMap { summaries[$0]?.isFolder }
         if let target, targetIsFolder == false, summaries[target]?.isSmart == false, !trackRows.isEmpty {
@@ -167,6 +198,10 @@ extension LibraryModel {
         guard !refusesEdits() else { return }
         guard let old = try? catalog.trackRows(matching: TrackQuery(scope: .playlist(id))), old != trackRows,
               (try? catalog.setEntries(trackRows, of: id)) != nil else { return }
+        // Ce qui a quitté la playlist quitte aussi « À suivre », si la lecture vient d'elle.
+        var lost = old
+        for row in trackRows { if let place = lost.firstIndex(of: row) { lost.remove(at: place) } }
+        player.playlistLost(lost, from: id)
         // Annuler, c'est remettre l'ancien contenu ; ce qui prépare du même coup « Rétablir ».
         undoManager?.registerUndo(withTarget: self) { $0.setEntries(old, of: id, actionName: actionName) }
         undoManager?.setActionName(actionName)

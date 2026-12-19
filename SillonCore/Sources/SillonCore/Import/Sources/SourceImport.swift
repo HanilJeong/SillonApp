@@ -4,8 +4,8 @@ import Foundation
 ///
 /// On reprend toute la collection, les playlists (contenu, ordre, dossiers) et ce que le logiciel
 /// sait d'un morceau sans que son fichier le dise : note, écoutes, date d'ajout, commentaire.
-/// Ni BPM, ni tonalité, ni cues. Chaque importeur produit le même résultat, pour que
-/// l'interface les traite tous de la même façon.
+/// Les cues, la grille, le BPM et la tonalité de rekordbox sont gardés à part (`cueEntries`), jamais appliqués
+/// à l'analyse de Sillon. Chaque importeur produit le même résultat, pour que l'interface les traite tous de la même façon.
 public enum SourceImport {
 
     public struct Result: Sendable {
@@ -16,6 +16,8 @@ public enum SourceImport {
         /// Morceaux dont le fichier n'existe pas sur ce Mac. Ils restent dans la
         /// bibliothèque : c'est à la personne de décider.
         public var missingFiles: Int
+        /// Les entrées de la collection qui portent des cues, une grille, un BPM ou une tonalité (rekordbox seulement).
+        public var cueEntries: [SourceCueEntry] = []
     }
 
     public enum ImportError: Error, LocalizedError {
@@ -36,6 +38,8 @@ public enum SourceImport {
 
     /// Transforme une URL `file://…` (avec ou sans `localhost`, encodée en pourcentage) en URL de fichier.
     static func fileURL(fromURLString string: String) -> URL? {
+        // rekordbox écrit « # » et « ? » tels quels dans un nom de fichier : lus comme une adresse, ils couperaient le chemin.
+        let string = string.replacingOccurrences(of: "#", with: "%23").replacingOccurrences(of: "?", with: "%3F")
         let url = URL(string: string)
             ?? string.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.union(CharacterSet(charactersIn: ":%/")))
                 .flatMap { URL(string: $0) }

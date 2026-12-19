@@ -248,6 +248,9 @@ private struct ConditionRow: View {
             }
             .labelsHidden()
             .fixedSize()
+        case .flag:
+            // « Aimé ♥ : oui / non » : rien de plus à donner.
+            EmptyView()
         }
     }
 
@@ -283,15 +286,20 @@ private struct ConditionRow: View {
         case .label: String(localized: "Label")
         case .catalogNumber: String(localized: "N° de catalogue")
         case .country: String(localized: "Pays")
+        case .remixer: String(localized: "Remixeur")
+        case .featuring: String(localized: "Invités")
+        case .mixName: String(localized: "Version")
         case .sampleRate: String(localized: "Fréquence d'échantillonnage")
         case .bitDepth: String(localized: "Profondeur de bits")
         case .composer: String(localized: "Compositeur")
         case .grouping: String(localized: "Regroupement")
+        case .loved: String(localized: "Aimé ♥")
         }
     }
 
     static func name(of op: SmartCondition.Operator, for field: SmartCondition.Field) -> String {
-        switch op {
+        if field.kind == .flag { return op == .isNot ? String(localized: "non") : String(localized: "oui") }
+        return switch op {
         case .contains: String(localized: "contient")
         case .doesNotContain: String(localized: "ne contient pas")
         case .is: String(localized: "est")

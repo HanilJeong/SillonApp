@@ -46,10 +46,13 @@ public final class CatalogRelay: @unchecked Sendable {
         case unreadable
         /// Le dépôt de l'autre Mac n'a pas pu être mis de côté : il reste en place, rien n'est remplacé.
         case backupFailed
+        /// Des écritures restaurées attendent une décision : le catalogue ne part pas sur le disque avant.
+        case writesHeld
 
         public var errorDescription: String? {
             switch self {
             case .unreadable: localized("Le catalogue déposé sur le disque n'a pas pu être lu.")
+            case .writesHeld: localized("Des écritures restaurées attendent une décision (écrire ou abandonner) : la bibliothèque n'a pas été déposée.")
             case .backupFailed: localized("La bibliothèque de l'autre Mac n'a pas pu être mise de côté dans les sauvegardes du disque : rien n'a été remplacé.")
             }
         }
@@ -64,6 +67,9 @@ public final class CatalogRelay: @unchecked Sendable {
         var frozen = false
         /// Par emplacement : le dernier dépôt fait ou repris, et l'état du catalogue à ce moment-là.
         var seen: [String: Seen] = [:]
+        /// Après une restauration : pas de dépôt automatique avant la prochaine modification du catalogue.
+        /// Facultatif, pour que la mémoire écrite par une version précédente se relise telle quelle.
+        var depositHeld: Bool?
 
         struct Seen: Codable {
             var deposit: UUID
@@ -92,7 +98,7 @@ public final class CatalogRelay: @unchecked Sendable {
         memory = saved ?? Memory()
         if saved == nil { save() }
 
-        let watch = ChangeWatch { [weak self] in self?.noteChange() }
+        let watch = ChangeWatch { [weak self] in self?.noteChange(byUser: $0) }
         catalog.db.add(transactionObserver: watch, extent: .observerLifetime)
         self.watch = watch
     }
@@ -201,6 +207,14 @@ public final class CatalogRelay: @unchecked Sendable {
         try work.withLock {
             // Un autre Mac a la main : on n'écrit rien sur son disque.
             if let holder = Self.holder(in: location), holder.deviceID != deviceID { return state(of: location, id: id) }
+            // Juste après une restauration, le catalogue restauré ne part pas sur le disque tout seul.
+            if !replacing, lock.withLock({ memory.depositHeld == true }) { return state(of: location, id: id) }
+            // Des écritures restaurées pas encore décidées : un autre Mac qui reprendrait ce catalogue les enverrait dans les fichiers.
+            // Un dépôt demandé le dit ; un dépôt automatique attend.
+            if catalog.arePendingWritesHeld {
+                if replacing { throw RelayError.writesHeld }
+                return state(of: location, id: id)
+            }
             var replaced: Deposit?
             switch state(of: location, id: id) {
             case .current(modified: false): return .current(modified: false)
@@ -280,6 +294,7 @@ public final class CatalogRelay: @unchecked Sendable {
 
             lock.withLock {
                 memory.seen[id.uuidString] = Memory.Seen(deposit: deposit.id, revision: revision)
+                memory.depositHeld = nil
                 save()
             }
             return state(of: location, id: id)
@@ -297,37 +312,28 @@ public final class CatalogRelay: @unchecked Sendable {
     public func adopt(from location: URL, id: MusicLocation.ID) throws -> Deposit {
         try work.withLock {
             guard let deposit = Self.deposit(in: location) else { throw RelayError.unreadable }
-            let fileManager = FileManager.default
-            let copy = directory.appending(path: ".reprise-\(deposit.id.uuidString).sqlite")
-            defer {
-                for suffix in ["", "-wal", "-shm"] { try? fileManager.removeItem(atPath: copy.path + suffix) }
-            }
-            try? fileManager.removeItem(at: copy)
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-            try fileManager.copyItem(at: Self.folder(in: location).appending(path: "\(deposit.id.uuidString).sqlite"), to: copy)
-
-            let source: DatabaseQueue
+            // Un dépôt d'une version plus ancienne est mis à niveau avant d'entrer.
+            let copy: CatalogCopy
             do {
-                source = try DatabaseQueue(path: copy.path)
-                guard try source.read({ try String.fetchOne($0, sql: "PRAGMA quick_check") }) == "ok" else { throw RelayError.unreadable }
-            } catch is DatabaseError {
+                copy = try CatalogCopy.prepare(from: Self.folder(in: location).appending(path: "\(deposit.id.uuidString).sqlite"),
+                                               at: directory.appending(path: ".reprise-\(deposit.id.uuidString).sqlite"))
+            } catch LibraryBackup.RestoreError.unreadable, LibraryBackup.RestoreError.notABackup {
                 throw RelayError.unreadable
             }
-            defer { try? source.close() }
-            guard try !source.read({ try Catalog.migrator.hasBeenSuperseded($0) }) else { throw Catalog.OpenError.newerVersion }
-            // Un dépôt d'une version plus ancienne est mis à niveau avant d'entrer.
-            try Catalog.migrator.migrate(source)
+            defer { copy.discard() }
 
             // Reprendre reste permis en lecture seule : c'est ainsi que ce Mac suit celui qui a la main.
             let wasReadOnly = isReadOnly
             isReadOnly = false
             defer { isReadOnly = wasReadOnly }
-            try Catalog.backUp(catalog.db, into: directory.appending(path: LocationFolder.backups), force: true)
-            try source.backup(to: catalog.db)
+            try catalog.replaceAll(with: copy, keepingCopyIn: directory.appending(path: LocationFolder.backups))
+            // Des écritures retenues après une restauration concernaient le catalogue remplacé : celles du dépôt partent comme avant.
+            try? catalog.holdPendingWrites(false)
 
             lock.withLock {
                 memory.revision += 1
                 memory.frozen = true
+                memory.depositHeld = nil
                 memory.seen[id.uuidString] = Memory.Seen(deposit: deposit.id, revision: memory.revision)
                 save()
             }
@@ -335,10 +341,45 @@ public final class CatalogRelay: @unchecked Sendable {
         }
     }
 
+    // MARK: - Restaurer
+
+    /// Fait `body` (le remplacement du catalogue par une sauvegarde) sans dépôt ni reprise en même temps, puis retient
+    /// que le catalogue a changé sans le déposer : le dépôt attend la prochaine modification, ou un dépôt demandé
+    /// (`replacing`). Refusé en lecture seule : un autre Mac a la main. Si `body` échoue, la mémoire du relais ne change pas.
+    func holdingDeposits<T>(_ body: () throws -> T) throws -> T {
+        try work.withLock {
+            guard !isReadOnly else { throw LibraryBackup.RestoreError.readOnly }
+            let before = lock.withLock {
+                let before = memory
+                // Retenu avant de remplacer : un arrêt brutal juste après ne laisse pas partir le catalogue restauré.
+                memory.revision += 1
+                memory.frozen = true
+                memory.depositHeld = true
+                save()
+                return before
+            }
+            do {
+                return try body()
+            } catch {
+                lock.withLock {
+                    memory = before
+                    save()
+                }
+                throw error
+            }
+        }
+    }
+
     // MARK: - Mémoire
 
-    private func noteChange() {
+    /// `byUser` : autre chose que ce que Sillon calcule seul (analyse, pochettes présentes).
+    private func noteChange(byUser: Bool) {
         lock.withLock {
+            // L'analyse qui reprend après une restauration ne vaut pas modification : le dépôt reste retenu.
+            if byUser, memory.depositHeld != nil {
+                memory.depositHeld = nil
+                if !memory.frozen { save() }
+            }
             guard memory.frozen else { return }
             memory.revision += 1
             memory.frozen = false
@@ -371,29 +412,47 @@ public final class CatalogRelay: @unchecked Sendable {
 /// La table des emplacements ne compte pas : elle retient où chaque disque a été vu sur ce Mac,
 /// et s'écrit à chaque branchement sans que la bibliothèque ait changé.
 private final class ChangeWatch: TransactionObserver {
-    private let onChange: @Sendable () -> Void
+    private let onChange: @Sendable (_ byUser: Bool) -> Void
     private var changed = false
+    private var changedByUser = false
 
-    init(onChange: @escaping @Sendable () -> Void) {
+    /// Ce que Sillon remplit seul en arrière-plan : n'en change pas, ce n'est pas une modification de l'utilisateur.
+    private static let automaticTables: Set<String> = ["analysis", "cover"]
+
+    init(onChange: @escaping @Sendable (_ byUser: Bool) -> Void) {
         self.onChange = onChange
     }
 
     func observes(eventsOfKind eventKind: DatabaseEventKind) -> Bool {
-        eventKind.tableName != "location"
+        // Noter l'empreinte d'un fichier (taille, date) est un calcul de Sillon, pas une modification de la bibliothèque.
+        if case .update("trackFile", let columns) = eventKind, columns.isSubset(of: ["size", "modified"]) { return false }
+        return eventKind.tableName != "location"
     }
 
     func databaseDidChange(with event: DatabaseEvent) {
         changed = true
-        stopObservingDatabaseChangesUntilNextTransaction()
+        if !Self.automaticTables.contains(event.tableName) {
+            changedByUser = true
+            stopObservingDatabaseChangesUntilNextTransaction()
+        }
     }
 
     // Avant l'écriture : si l'app s'arrête juste après, la modification est quand même retenue.
     func databaseWillCommit() throws {
         guard changed else { return }
+        let byUser = changedByUser
         changed = false
-        onChange()
+        changedByUser = false
+        onChange(byUser)
     }
 
-    func databaseDidCommit(_ db: Database) { changed = false }
-    func databaseDidRollback(_ db: Database) { changed = false }
+    func databaseDidCommit(_ db: Database) {
+        changed = false
+        changedByUser = false
+    }
+
+    func databaseDidRollback(_ db: Database) {
+        changed = false
+        changedByUser = false
+    }
 }

@@ -47,6 +47,9 @@ public enum FileReplacement {
         /// La qualité du fichier actuel, s'il y en a un et qu'il est lisible.
         public let currentQuality: AudioQuality?
         public internal(set) var verdict: Verdict
+        /// Parmi `rows`, les morceaux qui portent des cues ou une grille rekordbox. Ils les gardent, mais le nouveau
+        /// fichier peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier.
+        public var cueTracks = 0
     }
 
     public struct Scan: Sendable {
@@ -132,8 +135,10 @@ public enum FileReplacement {
         } else {
             verdict = .better
         }
-        return Proposal(file: file, quality: quality, duration: duration, rows: rows, current: current,
-                        currentQuality: currentQuality, verdict: verdict)
+        var proposal = Proposal(file: file, quality: quality, duration: duration, rows: rows, current: current,
+                                currentQuality: currentQuality, verdict: verdict)
+        proposal.cueTracks = try catalog.cueTrackCount(rows: rows)
+        return proposal
     }
 
     /// Deux fichiers du lot pour un même morceau : seul le meilleur reste proposé d'office.
@@ -175,7 +180,16 @@ public enum FileReplacement {
 
     // MARK: - Remplacer
 
-    /// Range `file` dans la bibliothèque et en fait le fichier des morceaux `rows`. Rend sa place.
+    /// Un remplacement fait : le nouveau fichier, et les anciens qui n'ont pas pu partir dans `Archive/`.
+    public struct Replaced: Sendable {
+        public let file: FileReference
+        /// Chemins (dans la bibliothèque) des anciens fichiers restés à leur place : le morceau est bien remplacé,
+        /// mais l'ancien fichier n'est pas dans l'archive.
+        public let oldFilesLeft: [String]
+    }
+
+    /// Range `file` dans la bibliothèque et en fait le fichier des morceaux `rows`. Rend sa place, et les anciens
+    /// fichiers restés en place faute d'avoir pu aller dans `Archive/`.
     ///
     /// - Le nouveau fichier reçoit les infos du catalogue et la pochette de l'ancien (s'il en avait une).
     /// - `convertForCDJ` : un FLAC, un ALAC, un WAV ou un fichier haute résolution devient un AIFF
@@ -187,7 +201,7 @@ public enum FileReplacement {
         rows: [Int64], with file: URL, convertForCDJ: Bool,
         into locationFolder: URL, location: MusicLocation, catalog: Catalog,
         locations: [MusicLocation.ID: URL], usedPaths: inout Set<String>
-    ) async throws -> FileReference {
+    ) async throws -> Replaced {
         let stored = try catalog.tracks(rows: rows)
         guard let first = rows.lazy.compactMap({ stored[$0] }).first else { throw ReplacementError.noTrack }
         let track = first.track
@@ -230,16 +244,46 @@ public enum FileReplacement {
         usedPaths.insert(path)
 
         let reference = FileReference(locationID: location.id, path: path)
-        let oldFiles = Set(rows.compactMap { stored[$0]?.file })
-        try catalog.setFiles(Dictionary(uniqueKeysWithValues: rows.map { ($0, reference) }))
-        for old in oldFiles where old.locationID == location.id && old != reference {
-            if try !catalog.isUsed(old) { try MusicImporter.archive(old, in: locationFolder) }
+        // Chaque ancien fichier a sa propre place dans `Archive/`, et le registre de ses morceaux dit laquelle : son vrai nom,
+        // et seulement s'il y part (il reste en place tant qu'un autre morceau s'en sert).
+        let rowSet = Set(rows)
+        var groups: [FileReference?: [Int64]] = [:]
+        var oldFilesLeft: [String] = []
+        for row in rows { groups[stored[row]?.file, default: []].append(row) }
+        for (old, group) in groups {
+            let archived = try old.flatMap { old -> String? in
+                guard old.locationID == location.id, old != reference, try !catalog.isUsed(old, besides: rowSet) else { return nil }
+                return MusicImporter.archivePath(for: old, in: locationFolder)
+            }
+            try catalog.setFiles(Dictionary(uniqueKeysWithValues: group.map { ($0, reference) }), kind: .replaced,
+                                 detail: archived.map { ["archive": $0] }, stampingIn: [location.id: locationFolder])
+            // L'ancien fichier part dans `Archive/` ; si le déplacement échoue, il reste à sa place : le remplacement
+            // est fait quand même, le registre ne dit plus que l'ancien a été rangé, et l'appelant le signale.
+            guard let old, archived != nil else { continue }
+            do {
+                try MusicImporter.archive(old, in: locationFolder)
+            } catch {
+                try? catalog.forgetArchive(rows: group)
+                oldFilesLeft.append(old.path)
+            }
         }
-        return reference
+        return Replaced(file: reference, oldFilesLeft: oldFilesLeft)
     }
 }
 
 extension Catalog {
+    /// L'ancien fichier n'a pas pu partir dans `Archive/` : la dernière ligne « remplacement » de ces morceaux ne
+    /// dit plus où il a été rangé.
+    func forgetArchive(rows: [Int64]) throws {
+        try db.write { db in
+            try db.execute(sql: """
+                UPDATE trackEvent SET detail = NULL WHERE id IN (
+                    SELECT MAX(id) FROM trackEvent WHERE kind = ? AND trackRowID IN (\(rows.map(String.init).joined(separator: ",")))
+                    GROUP BY trackRowID)
+                """, arguments: [TrackEvent.Kind.replaced.rawValue])
+        }
+    }
+
     /// Titre, artiste et durée de chaque morceau, pour chercher des correspondances.
     func matchingIndex() throws -> [(row: Int64, title: String, artist: String, duration: Double?)] {
         try db.read { db in

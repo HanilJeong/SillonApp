@@ -209,6 +209,15 @@ final class MixModel {
         updateTracking()
     }
 
+    /// Les infos des morceaux ont peut-être été modifiées : les platines qui les ont chargés montrent les nouvelles.
+    func refreshInfo() {
+        for mixDeck in decks {
+            guard let row = mixDeck.row, let track = try? catalog.tracks(rows: [row])[row]?.track,
+                  track != mixDeck.track else { continue }
+            mixDeck.track = track
+        }
+    }
+
     /// L'analyse d'un morceau vient de finir : une platine qui l'a chargé reçoit son BPM et sa forme d'onde.
     func analysisFinished(_ row: Int64) {
         for mixDeck in decks where mixDeck.row == row {
@@ -217,6 +226,7 @@ final class MixModel {
             mixDeck.grid = try? catalog.grid(row: row)
             mixDeck.gridEdited = (try? catalog.isGridEdited(row: row)) ?? false
             updateBeats(mixDeck)
+            refitLoop(mixDeck)
             // L'écho tombe sur les temps du nouveau BPM.
             mixDeck.applyRate()
             mixDeck.positionVersion += 1
@@ -348,6 +358,28 @@ final class MixModel {
         updateTracking()
     }
 
+    /// Le catalogue est remplacé : les platines lâchent leur morceau et ses numéros de ligne, qui ne désignent plus rien de sûr.
+    func unloadAll() {
+        pauseAll()
+        for mixDeck in decks {
+            endScratch(mixDeck)
+            mixDeck.row = nil
+            mixDeck.track = nil
+            mixDeck.cover = nil
+            mixDeck.waveform = nil
+            mixDeck.detail = nil
+            mixDeck.grid = nil
+            mixDeck.gridEdited = false
+            mixDeck.beats = nil
+            mixDeck.bpm = nil
+            mixDeck.loop = nil
+            mixDeck.loopBeats = nil
+            mixDeck.isSynced = false
+            mixDeck.positionVersion += 1
+        }
+        updateTracking()
+    }
+
     // MARK: - Tempo
 
     /// Le réglage de tempo bouge à la main : une platine synchronisée reprend sa liberté.
@@ -372,6 +404,12 @@ final class MixModel {
             return
         }
         let master = other(mixDeck)
+        guard master.track != nil else {
+            library?.notice = LibraryModel.Notice(
+                title: String(localized: "Platine \(master.label) vide"),
+                message: String(localized: "Charger un morceau sur la platine \(master.label) pour caler celle-ci dessus."))
+            return
+        }
         guard mixDeck.bpm != nil, master.currentBPM != nil else {
             library?.notice = LibraryModel.Notice(
                 title: String(localized: "BPM inconnu"),
@@ -396,8 +434,18 @@ final class MixModel {
 
     /// La platine synchronisée prend le tempo de son maître (qui vient de changer de tempo ou de morceau).
     private func followMaster() {
-        guard let follower = decks.first(where: \.isSynced), let bpm = follower.bpm, let target = other(follower).currentBPM,
-              let (tempo, factor) = MixMath.syncedTempo(bpm: bpm, target: target) else { return }
+        guard let follower = decks.first(where: \.isSynced), let bpm = follower.bpm, let target = other(follower).currentBPM
+        else { return }
+        guard let (tempo, factor) = MixMath.syncedTempo(bpm: bpm, target: target) else {
+            // Le maître est parti hors de portée (plus de 50 %) : la platine garde son tempo et reprend sa liberté,
+            // plutôt que d'afficher un Sync qui ne suit plus (manche 5, tour 968).
+            follower.isSynced = false
+            updateTracking()
+            library?.notice = LibraryModel.Notice(
+                title: String(localized: "Sync relâché sur la platine \(follower.label)"),
+                message: String(localized: "Il faudrait changer la vitesse de plus de 50 % pour caler ces deux morceaux."))
+            return
+        }
         follower.syncFactor = factor
         if let range = TempoRange.allCases.first(where: { abs(tempo) <= $0.rawValue }), range.rawValue > follower.range.rawValue {
             follower.range = range
@@ -499,16 +547,31 @@ final class MixModel {
         } else {
             range = MixMath.loopRange(on: beats, at: deck.position, length: length, duration: deck.duration)
         }
-        guard let range else { return }
+        // Une boucle qui dépasserait la fin du morceau n'est pas posée : on le fait entendre.
+        guard let range else { return NSSound.beep() }
         deck.setLoop(start: range.start, end: range.end)
         mixDeck.loopBeats = deck.loop == nil ? nil : length
         mixDeck.positionVersion += 1
         updateTracking()
     }
 
+    /// Les temps de la platine ont changé (BPM corrigé) : la boucle en cours garde son début et son nombre de temps,
+    /// sur la nouvelle grille. Si elle ne tient plus avant la fin du morceau, on en sort.
+    private func refitLoop(_ mixDeck: MixDeck) {
+        guard let deck = mixDeck.deck, let current = mixDeck.loop, let length = mixDeck.loopBeats else { return }
+        if let beats = mixDeck.beats, let end = MixMath.loopEnd(on: beats, start: current.start, length: length, duration: deck.duration) {
+            deck.setLoop(start: current.start, end: end)
+        } else {
+            deck.clearLoop()
+        }
+        syncLoop(mixDeck)
+        mixDeck.positionVersion += 1
+    }
+
     /// ÷2 (`factor` 0,5) ou ×2 (2) : la boucle en cours, avec le même début.
     func scaleLoop(_ mixDeck: MixDeck, by factor: Double) {
-        guard let length = mixDeck.loopBeats, Self.loopLengths.contains(length * factor) else { return }
+        guard let length = mixDeck.loopBeats else { return }
+        guard Self.loopLengths.contains(length * factor) else { return NSSound.beep() }
         setLoop(mixDeck, beats: length * factor)
     }
 

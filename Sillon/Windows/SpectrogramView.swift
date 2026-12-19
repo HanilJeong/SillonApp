@@ -34,6 +34,8 @@ struct SpectrogramSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(request.title).font(.title3).lineLimit(1)
+                    // Coupé au milieu : avec un artiste très long, le titre (à la fin) reste lisible.
+                    .truncationMode(.middle)
                 if let report = request.report {
                     Text(QualityText.formatLine(report)).foregroundStyle(.secondary)
                 }
@@ -95,7 +97,7 @@ private struct SpectrogramChart: View {
 
             // Le temps.
             let duration = spectrogram.duration
-            let tick = [5.0, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].first { duration / $0 <= 10 } ?? 7200
+            let tick = [1.0, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].first { duration / $0 <= 10 } ?? 7200
             for seconds in stride(from: 0, through: duration, by: tick) {
                 let x = plot.minX + plot.width * seconds / max(duration, 0.001)
                 context.draw(Text(Self.time(seconds)).font(.caption2).foregroundStyle(label),

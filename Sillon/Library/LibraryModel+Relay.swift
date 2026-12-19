@@ -136,6 +136,10 @@ extension LibraryModel {
             player.stop()
             undoManager?.removeAllActions()
             artwork.removeAll()
+            // Les différences, les analyses prioritaires et les platines désignaient des lignes de l'ancien catalogue.
+            fileChanges = []
+            analysisPriority = []
+            mix.unloadAll()
             selection = .recentAlbums
         }
     }

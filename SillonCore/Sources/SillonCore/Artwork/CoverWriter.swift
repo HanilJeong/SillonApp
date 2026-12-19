@@ -11,6 +11,8 @@ public enum CoverWriter {
 
     public struct Report: Sendable, Equatable {
         public var written = 0
+        /// Les morceaux dont le fichier a reçu la pochette (pour le registre).
+        public var writtenTracks: [Track.ID] = []
         /// Les morceaux dont le disque n'est pas branché.
         public var unreachable: [String] = []
         /// Les morceaux dont le fichier n'a pas pu être modifié.
@@ -70,17 +72,23 @@ public enum CoverWriter {
     }
 
     /// Pose la pochette dans les fichiers de ces morceaux, en gardant d'abord l'original de chacun dans l'archive.
-    public static func apply(_ jpeg: Data, to tracks: [StoredTrack], locations: [MusicLocation.ID: URL]) -> Report {
+    /// `catalog` : l'empreinte des fichiers écrits y est mise à jour (`FileFingerprint`), pour que Sillon ne les signale pas comme modifiés ailleurs.
+    public static func apply(_ jpeg: Data, to tracks: [StoredTrack], locations: [MusicLocation.ID: URL], catalog: Catalog? = nil) -> Report {
         var report = Report()
         for stored in tracks {
             guard let file = stored.file, let folder = locations[file.locationID] else {
                 report.unreachable.append(stored.track.title)
                 continue
             }
+            let url = folder.appending(path: file.path)
+            // Un fichier déjà modifié ailleurs garde son empreinte d'avant : la pochette ne doit pas cacher cette modification.
+            let wasUnchanged = (try? catalog?.isFileUnchanged(trackID: stored.track.id, at: url)) ?? false
             do {
                 try TagSync.keepOriginal(file, in: folder)
-                try write(jpeg, to: folder.appending(path: file.path))
+                try write(jpeg, to: url)
                 report.written += 1
+                report.writtenTracks.append(stored.track.id)
+                if wasUnchanged { try? catalog?.stampFiles(tracks: [stored.track.id], folders: [file.locationID: folder]) }
             } catch {
                 report.failed.append(stored.track.title)
             }

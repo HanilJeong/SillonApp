@@ -19,6 +19,7 @@ struct TopBar: View {
                 .foregroundStyle(Color(nsColor: Theme.primaryText))
             Spacer(minLength: 12)
             FilterButton(model: model)
+            MiniPlayerButton(player: model.player)
             searchField
         }
         .padding(.leading, Self.windowButtonsWidth)
@@ -75,7 +76,7 @@ struct SidebarEdge: View {
                 Color.clear
                     .frame(width: 9)
                     .contentShape(Rectangle())
-                    .pointerStyle(.columnResize)
+                    .columnResizeCursor()
                     .gesture(DragGesture(coordinateSpace: .global)
                         .onChanged { drag in
                             let start = startWidth ?? width

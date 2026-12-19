@@ -6,6 +6,8 @@ import GRDB
 /// La musique elle-même n'est pas ici, seulement ce que Sillon sait d'elle.
 public final class Catalog: Sendable {
     let db: any DatabaseWriter
+    /// Le dossier du catalogue ; `nil` pour un catalogue en mémoire.
+    let directory: URL?
 
     /// Ouvre (ou crée) le catalogue rangé dans `directory`.
     ///
@@ -31,10 +33,11 @@ public final class Catalog: Sendable {
             let upToDate = try pool.read { try Self.migrator.hasCompletedMigrations($0) }
             let backups = directory.appending(path: "Sauvegardes")
             // Avant une mise à jour de structure, la copie est obligatoire ; la copie du jour, elle, ne doit pas empêcher d'ouvrir.
-            if upToDate { try? Self.backUp(pool, into: backups, force: false) } else { try Self.backUp(pool, into: backups, force: true) }
+            if upToDate { _ = try? Self.backUp(pool, into: backups, force: false) } else { try Self.backUp(pool, into: backups, force: true) }
         }
         try Self.migrator.migrate(pool)
         db = pool
+        self.directory = directory
     }
 
     public enum OpenError: Error, LocalizedError {
@@ -53,6 +56,7 @@ public final class Catalog: Sendable {
     private init(writer: any DatabaseWriter) throws {
         try Self.migrator.migrate(writer)
         db = writer
+        directory = nil
     }
 
     // MARK: - Structure de la base
@@ -60,10 +64,13 @@ public final class Catalog: Sendable {
     /// Chaque évolution de la structure est une étape numérotée, appliquée une
     /// seule fois. Pour changer la base, on ajoute une étape : on ne modifie
     /// jamais une étape déjà publiée.
+    /// La première étape de structure : ce qui fait reconnaître un catalogue de Sillon.
+    static let firstMigration = "v1 : morceaux et playlists"
+
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
 
-        migrator.registerMigration("v1 : morceaux et playlists") { db in
+        migrator.registerMigration(firstMigration) { db in
             try db.create(table: "track") { t in
                 t.autoIncrementedPrimaryKey("rowID")
                 t.column("id", .text).notNull().unique()
@@ -244,6 +251,144 @@ public final class Catalog: Sendable {
             }
         }
 
+        migrator.registerMigration("v12 : registre de provenance") { db in
+            // Ce qui est arrivé à chaque morceau (`Catalog.record`). L'historique part avec le morceau
+            // (suppression en cascade) ; une fusion de doublons le reporte avant de retirer les morceaux.
+            try db.create(table: "trackEvent") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("trackRowID", .integer).notNull().indexed().references("track", onDelete: .cascade)
+                t.column("date", .datetime).notNull()
+                t.column("kind", .text).notNull()
+                t.column("field", .text)
+                t.column("old", .text)
+                t.column("new", .text)
+                t.column("detail", .text)
+            }
+            // Les morceaux d'avant la 1.2 : une première ligne reconstituée, à leur date d'ajout. Une seule requête
+            // (la vraie bibliothèque compte des dizaines de milliers de morceaux).
+            try db.execute(sql: """
+                INSERT INTO trackEvent (trackRowID, date, kind, detail)
+                SELECT rowID, COALESCE(dateAdded, strftime('%Y-%m-%d %H:%M:%f', 'now')), 'ajout',
+                       CASE WHEN sourceLocation IS NULL THEN json_object('reconstitue', '1')
+                            ELSE json_object('reconstitue', '1', 'sourceLocation', sourceLocation) END
+                FROM track ORDER BY rowID
+                """)
+        }
+
+        migrator.registerMigration("v13 : cues de rekordbox") { db in
+            // Les cues, la grille, le BPM et la tonalité d'un autre logiciel (`source` : « rekordbox »), gardés tels quels :
+            // l'analyse de Sillon (`analysis`) n'est pas touchée. Ils partent avec le morceau (cascade), mais chaque
+            // retrait les met d'abord dans `cueStash` (`Catalog.stashCues`).
+            try db.create(table: "cue") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("trackRowID", .integer).notNull().indexed().references("track", onDelete: .cascade)
+                // Type (cue, fondu, chargement, boucle) et emplacement (-1 memory, 0 à 7 hot cue) séparés.
+                t.column("type", .integer)
+                t.column("slot", .integer).notNull()
+                t.column("start", .double).notNull()
+                t.column("end", .double)
+                t.column("name", .text)
+                t.column("color", .integer)
+                t.column("source", .text).notNull()
+            }
+            try db.create(table: "gridAnchor") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("trackRowID", .integer).notNull().indexed().references("track", onDelete: .cascade)
+                t.column("time", .double).notNull()
+                t.column("bpm", .double).notNull()
+                t.column("meter", .text)
+                t.column("beat", .integer)
+                t.column("source", .text).notNull()
+            }
+            // `location` : l'emplacement du fichier dans l'autre logiciel, tel qu'il l'écrit ; une mise de côté le
+            // reprend, pour qu'un rattachement plus tard n'ait pas besoin de l'export.
+            try db.create(table: "sourceAnalysis") { t in
+                t.column("trackRowID", .integer).notNull().references("track", onDelete: .cascade)
+                t.column("source", .text).notNull()
+                t.column("bpm", .double)
+                t.column("key", .text)
+                t.column("location", .text)
+                t.primaryKey(["trackRowID", "source"])
+            }
+            // Les cues qu'aucun morceau ne porte : pas rattachés avec certitude, ou dont le morceau est parti.
+            // `data` : `SourceCues` en JSON, de quoi les rattacher plus tard sans l'export.
+            try db.create(table: "cueStash") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("source", .text).notNull()
+                t.column("path", .text)
+                t.column("title", .text)
+                t.column("artist", .text)
+                t.column("duration", .double)
+                t.column("reason", .text).notNull()
+                t.column("date", .datetime).notNull()
+                t.column("data", .text).notNull()
+            }
+            try db.create(index: "cueStash_path", on: "cueStash", columns: ["source", "path"])
+        }
+
+        migrator.registerMigration("v14 : empreintes de fichiers") { db in
+            // Taille et date de modification de chaque fichier tels que Sillon les a laissés (`FileFingerprint`) : si l'un
+            // des deux change sans que Sillon y soit pour quelque chose, le fichier a été modifié ailleurs.
+            // `NULL` veut dire « pas encore connue », jamais « modifié » : la première passe les note sans rien relire.
+            try db.alter(table: "trackFile") { t in
+                t.add(column: "size", .integer)
+                t.add(column: "modified", .double)
+            }
+        }
+
+        migrator.registerMigration("v15 : début et fin") { db in
+            // Le début et la fin de lecture choisis pour un morceau (secondes), propres à Sillon.
+            try db.alter(table: "track") { t in
+                t.add(column: "startTime", .double)
+                t.add(column: "stopTime", .double)
+            }
+        }
+
+        migrator.registerMigration("v16 : remixeur, invités, version, paroles, champs à soi") { db in
+            try db.alter(table: "track") { t in
+                t.add(column: "remixer", .text)
+                t.add(column: "featuring", .text)
+                t.add(column: "mixName", .text)
+                t.add(column: "lyrics", .text)
+                t.add(column: "customFields", .text).notNull().defaults(to: "{}")
+            }
+            try db.create(table: "customFieldName") { t in
+                t.column("name", .text).primaryKey()
+            }
+            // La recherche trouve aussi un remixeur, un invité ou une version : l'index est refait avec ces colonnes.
+            try db.dropFTS5SynchronizationTriggers(forTable: "trackSearch")
+            try db.drop(table: "trackSearch")
+            try db.create(virtualTable: "trackSearch", using: FTS5()) { t in
+                t.synchronize(withTable: "track")
+                t.tokenizer = .unicode61()
+                for column in ["title", "artist", "albumArtist", "album", "composer", "genre", "grouping", "comments",
+                               "label", "catalogNumber", "remixer", "featuring", "mixName"] {
+                    t.column(column)
+                }
+            }
+        }
+
+        migrator.registerMigration("v17 : recettes de nettoyage") { db in
+            try db.create(table: "cleanupRecipe") { t in
+                t.column("id", .text).primaryKey()
+                t.column("name", .text).notNull()
+                t.column("actions", .text).notNull()
+            }
+        }
+
+        migrator.registerMigration("v18 : écritures numérotées, champs à soi retirés") { db in
+            // Chaque mise en attente augmente le numéro : une écriture n'acquitte que ce qu'elle a vraiment écrit.
+            try db.alter(table: "pendingWrite") { t in
+                t.add(column: "generation", .integer).notNull().defaults(to: 0)
+            }
+            // Les champs à soi retirés d'un morceau, à retirer aussi de son fichier à la prochaine écriture.
+            try db.create(table: "customFieldRemoval") { t in
+                t.column("trackRowID", .integer).notNull().references("track", onDelete: .cascade)
+                t.column("name", .text).notNull()
+                t.primaryKey(["trackRowID", "name"])
+            }
+        }
+
         return migrator
     }
 
@@ -251,14 +396,16 @@ public final class Catalog: Sendable {
 
     static let backupsKept = 10
 
-    /// Dépose une copie du catalogue dans `folder`, au plus une par jour.
-    public func backUp(into folder: URL) throws {
-        try Self.backUp(db, into: folder, force: false)
+    /// Dépose une copie du catalogue dans `folder`, au plus une par jour (ou dans tous les cas si `force`,
+    /// juste avant une opération qui touche beaucoup de choses d'un coup).
+    public func backUp(into folder: URL, force: Bool = false) throws {
+        try Self.backUp(db, into: folder, force: force)
     }
 
     /// Copie le catalogue dans `folder` s'il n'y a pas encore de copie du jour
-    /// (ou dans tous les cas si `force`), puis ne garde que les plus récentes.
-    static func backUp(_ pool: any DatabaseWriter, into folder: URL, force: Bool) throws {
+    /// (ou dans tous les cas si `force`), puis ne garde que les plus récentes. Rend la copie faite, s'il y en a une.
+    @discardableResult
+    static func backUp(_ pool: any DatabaseWriter, into folder: URL, force: Bool) throws -> URL? {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -272,6 +419,7 @@ public final class Catalog: Sendable {
         var backups = try fileManager.contentsOfDirectory(atPath: folder.path)
             .filter { $0.hasPrefix("Sillon-") && $0.hasSuffix(".sqlite") }
             .sorted()
+        var made: URL?
         if force || !backups.contains(where: { $0.hasPrefix("Sillon-\(day)") }) {
             // Deux copies dans la même seconde (deux reprises de suite) ne prennent pas le même nom.
             var name = "Sillon-\(stamp).sqlite", extra = 2
@@ -281,9 +429,11 @@ public final class Catalog: Sendable {
             }
             try pool.vacuum(into: folder.appending(path: name).path)
             backups.append(name)
+            made = folder.appending(path: name)
         }
         for old in backups.dropLast(backupsKept) {
             try fileManager.removeItem(at: folder.appending(path: old))
         }
+        return made
     }
 }

@@ -65,6 +65,12 @@ extension LibraryModel {
         }
     }
 
+    /// Des anciens fichiers que le dossier « Archive » n'a pas pu recevoir : ils sont restés dans la bibliothèque.
+    nonisolated static func oldFilesLeftLine(_ paths: [String]) -> String {
+        let names = paths.prefix(5).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ") + (paths.count > 5 ? "…" : "")
+        return String(localized: "Le dossier « Archive » n'a pas pu recevoir ces anciens fichiers : ils sont restés à leur place, dans la bibliothèque (\(names)).")
+    }
+
     /// Remplace pour de bon les fichiers validés.
     func replaceFiles(_ proposals: [FileReplacement.Proposal], convertForCDJ: Bool) {
         guard !proposals.isEmpty, let (location, folder) = locationForNewMusic() else { return }
@@ -74,27 +80,36 @@ extension LibraryModel {
             var usedPaths = try catalog.usedPaths(in: location.id)
             var replaced = 0
             var failed: [String] = []
+            var left: [String] = []
             for (number, proposal) in proposals.enumerated() {
                 progress(number, proposals.count)
                 do {
-                    try await FileReplacement.replace(rows: proposal.rows, with: proposal.file, convertForCDJ: convertForCDJ,
-                                                      into: folder, location: location, catalog: catalog,
-                                                      locations: locations, usedPaths: &usedPaths)
+                    let result = try await FileReplacement.replace(rows: proposal.rows, with: proposal.file, convertForCDJ: convertForCDJ,
+                                                                   into: folder, location: location, catalog: catalog,
+                                                                   locations: locations, usedPaths: &usedPaths)
                     replaced += 1
+                    left += result.oldFilesLeft
                 } catch {
-                    failed.append(proposal.file.lastPathComponent)
+                    failed.append("\(proposal.file.lastPathComponent) : \(error.localizedDescription)")
                 }
             }
-            var lines = [replaced == 1
-                ? String(localized: "1 fichier remplacé. L'ancien est dans le dossier « Archive » de la bibliothèque.")
-                : String(localized: "\(replaced) fichiers remplacés. Les anciens sont dans le dossier « Archive » de la bibliothèque.")]
+            var lines: [String] = []
             if replaced > 0 {
+                if left.isEmpty {
+                    lines.append(replaced == 1
+                        ? String(localized: "1 fichier remplacé. L'ancien est dans le dossier « Archive » de la bibliothèque.")
+                        : String(localized: "\(replaced) fichiers remplacés. Les anciens sont dans le dossier « Archive » de la bibliothèque."))
+                } else {
+                    lines.append(replaced == 1 ? String(localized: "1 fichier remplacé.") : String(localized: "\(replaced) fichiers remplacés."))
+                    lines.append(Self.oldFilesLeftLine(left))
+                }
                 lines.append(String(localized: "Dans rekordbox, ces morceaux reviennent comme nouveaux : à réanalyser, et les anciens apparaissent manquants."))
             }
             if !failed.isEmpty {
-                lines.append(String(localized: "Non remplacés : \(failed.prefix(5).joined(separator: ", "))\(failed.count > 5 ? "…" : "")."))
+                lines.append(String(localized: "Non remplacés :") + "\n" + failed.prefix(5).joined(separator: "\n") + (failed.count > 5 ? "\n…" : ""))
             }
-            return Notice(title: String(localized: "Fichiers remplacés"), message: lines.joined(separator: "\n"))
+            return Notice(title: replaced > 0 ? String(localized: "Fichiers remplacés") : String(localized: "Aucun fichier remplacé"),
+                          message: lines.joined(separator: "\n"))
         }, failureTitle: {
             String(localized: "Remplacement impossible")
         }, completion: { [self] in
@@ -132,6 +147,11 @@ struct FileReplacementSheet: View {
 
     private var possible: Int { request.proposals.count { $0.verdict.isPossible } }
 
+    /// Les morceaux cochés qui portent des cues rekordbox.
+    private var cueTracks: Int {
+        request.proposals.filter { chosen.contains($0.file) }.reduce(0) { $0 + $1.cueTracks }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(request.proposals.count == 1 ? "Remplacer le fichier" : "Remplacer des fichiers").font(.title3)
@@ -150,6 +170,13 @@ struct FileReplacementSheet: View {
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text("Les playlists, notes, compteurs et BPM ne bougent pas. Le nouveau fichier reçoit les informations et la pochette de l'ancien, qui part dans l'archive. Les fichiers choisis ne sont pas touchés : Sillon en garde une copie.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if cueTracks > 0 {
+                Label(cueTracks == 1
+                      ? String(localized: "1 morceau choisi a des cues rekordbox. Ils sont gardés, mais le nouveau fichier peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier.")
+                      : String(localized: "\(cueTracks) morceaux choisis ont des cues rekordbox. Ils sont gardés, mais le nouveau fichier peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier."),
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
 
             HStack {
                 Spacer()

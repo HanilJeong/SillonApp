@@ -452,8 +452,8 @@ struct ClickTests {
         for number in 1...40 {
             if number == 15 {
                 // Le fil principal coupe : l'amont ne reçoit plus rien du son d'avant à partir du paquet 16.
-                kernel.cuts.count.add(1, ordering: .sequentiallyConsistent)
-                kernel.cuts.cleared.store(CutRequests.word(cut: 1, firstCleanPacket: 16), ordering: .sequentiallyConsistent)
+                kernel.cuts.count.add(1)
+                kernel.cuts.cleared.store(Int64(bitPattern: CutRequests.word(cut: 1, firstCleanPacket: 16)))
             }
             let packet = buffer(frames: 512) { 0.5 * Float(sin(2 * Double.pi * 60 * Double((number - 1) * 512 + $0) / 44_100)) }
             kernel.process(UnsafeMutableAudioBufferListPointer(packet.mutableAudioBufferList), frames: 512, packet: number)
@@ -634,5 +634,322 @@ struct EffectTests {
         // À fond : 60 % d'effet, à puissance égale (0,5 × √0,4 = 0,316 pour le son direct).
         #expect(abs(peak(sound, 0.0005, 0.0055) - 0.32) < 0.01)
         #expect(peak(sound, 0.3, 0.6) > 0.05)
+    }
+}
+
+/// Un fichier : `silent` secondes de silence, puis une note pure de 440 Hz à 0,5 pendant `sounding` secondes.
+private func writeSilenceThenSine(silent: Double, sounding: Double, to url: URL) throws {
+    let rate = 44_100.0
+    let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+    let frames = AVAudioFrameCount((silent + sounding) * rate)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+    buffer.frameLength = frames
+    let first = Int(silent * rate)
+    for channel in 0..<2 {
+        for frame in 0..<Int(frames) {
+            buffer.floatChannelData![channel][frame] = frame < first ? 0 : 0.5 * Float(sin(2 * Double.pi * 440 * Double(frame) / rate))
+        }
+    }
+    try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+}
+
+@MainActor
+@Suite("Début et fin d'un morceau")
+struct PlayRangeTests {
+
+    @Test("Des bornes impossibles sont ignorées : un début après la fin ne bloque jamais la lecture")
+    func bornesVerifiees() {
+        #expect(PlayRange.validated(start: nil, end: nil, duration: 10) == nil)
+        #expect(PlayRange.validated(start: 2, end: 8, duration: 10) == PlayRange(start: 2, end: 8))
+        #expect(PlayRange.validated(start: 2, end: nil, duration: 10) == PlayRange(start: 2, end: 10))
+        #expect(PlayRange.validated(start: nil, end: 8, duration: 10) == PlayRange(start: 0, end: 8))
+        // Début après la fin, ou presque sur elle : rien à jouer, les deux sont ignorés.
+        #expect(PlayRange.validated(start: 8, end: 2, duration: 10) == nil)
+        #expect(PlayRange.validated(start: 5, end: 5.1, duration: 10) == nil)
+        // Au-delà du morceau, négatif, pas un nombre : la borne seule est ignorée.
+        #expect(PlayRange.validated(start: 12, end: nil, duration: 10) == nil)
+        #expect(PlayRange.validated(start: 12, end: 8, duration: 10) == PlayRange(start: 0, end: 8))
+        #expect(PlayRange.validated(start: -1, end: .nan, duration: 10) == nil)
+        #expect(PlayRange.validated(start: 2, end: .infinity, duration: 10) == PlayRange(start: 2, end: 10))
+        #expect(PlayRange.validated(start: 2, end: 8, duration: 0) == nil)
+        #expect(PlayRange(start: 2, end: 8).clamp(1) == 2 && PlayRange(start: 2, end: 8).clamp(9) == 8)
+    }
+
+    @Test("Les temps s'écrivent et se lisent comme dans le reste de l'app")
+    func texteDesTemps() {
+        #expect(TrackTimeText.time("1:23") == 83)
+        #expect(TrackTimeText.time(" 83 ") == 83)
+        #expect(TrackTimeText.time("1:02:03") == 3723)
+        #expect(TrackTimeText.time("1:23,5") == 83.5)
+        #expect(TrackTimeText.time("1:23.25") == 83.25)
+        for wrong in ["", "abc", "1:75", "1::2", "-3", "1,5:20", "1:2:3:4"] { #expect(TrackTimeText.time(wrong) == nil, "\(wrong)") }
+        // Une valeur démesurée est refusée à la saisie, et ne fait pas planter le formatage d'une base déjà abîmée.
+        #expect(TrackTimeText.time("99999999999999999") == nil)
+        #expect(TrackTimeText.time("999999:00:00") == nil)
+        #expect(TrackTimeText.text(1e17) == "24:00:00")
+        #expect(TrackTimeText.text(.infinity) == "0:00")
+        #expect(TrackTimeText.text(83) == "1:23")
+        #expect(TrackTimeText.text(3723) == "1:02:03")
+        #expect(TrackTimeText.time(TrackTimeText.text(83.25)) == 83.25)
+    }
+
+    @Test("La lecture part du début choisi, et la position y est dès le chargement")
+    func debut() throws {
+        let f = try Fixture()
+        let url = f.sandbox.root.appending(path: "late.wav")
+        try writeSilenceThenSine(silent: 1, sounding: 1, to: url)
+        try f.deck.load(url)
+        f.deck.play()
+        #expect(peak(try f.engine.render(seconds: 0.2)) < silence)
+
+        try f.deck.load(url, start: 1)
+        #expect(f.deck.position == 1 && f.deck.playStart == 1)
+        f.deck.play()
+        #expect(peak(try f.engine.render(seconds: 0.2)) > 0.4)
+        #expect(abs(f.deck.position - 1.2) < 0.02)
+    }
+
+    @Test("Le son s'arrête à la fin choisie, à quelques échantillons près, en s'éteignant, et la fin est signalée")
+    func fin() async throws {
+        let f = try Fixture()
+        let url = f.sandbox.root.appending(path: "long.wav")
+        try writeSine(seconds: 2, sampleRate: 44_100, channels: 2, to: url)
+        try f.deck.load(url, end: 1)
+        #expect(f.deck.playEnd == 1)
+        f.deck.play()
+        let sound = try f.engine.render(seconds: 1.5)
+        let samples = sound.floatChannelData![0]
+        let end = 44_100
+        // Juste avant l'extinction (5 ms), le son est entier.
+        let before = (end - 900)..<(end - 300)
+        #expect(before.map { abs(samples[$0]) }.max()! > 0.45)
+        let lastHeard = (0..<Int(sound.frameLength)).last { abs(samples[$0]) > 1e-3 } ?? 0
+        // Au-delà de la fin, seule la traîne des filtres de l'égaliseur (quelques millisecondes, comme après une pause).
+        #expect(lastHeard > end - 300 && lastHeard <= end + 200, "\(lastHeard)")
+        #expect(((end + 882)..<Int(sound.frameLength)).allSatisfy { abs(samples[$0]) < silence })
+        // L'extinction ne fait pas de saut : pas plus qu'une note seule d'un échantillon au suivant.
+        let step = ((end - 400)..<(end + 64)).map { abs(samples[$0 + 1] - samples[$0]) }.max()!
+        #expect(step < 0.05, "\(step)")
+        try await f.settle()
+        #expect(f.finishedCount == 1)
+        #expect(!f.deck.isPlaying && f.deck.position == 1)
+
+        // Relancée, elle repart du début choisi (ici, celui du fichier).
+        f.deck.play()
+        #expect(f.deck.position == 0 && f.deck.isPlaying)
+    }
+
+    @Test("Des bornes impossibles sont ignorées par la platine : le morceau se joue en entier")
+    func bornesImpossibles() async throws {
+        let f = try Fixture()
+        try f.deck.load(f.stereo, start: 0.8, end: 0.2)
+        #expect(f.deck.playRange == nil && f.deck.position == 0 && f.deck.playEnd == f.deck.duration)
+        f.deck.play()
+        #expect(peak(try f.engine.render(seconds: 0.5)) > 0.4)
+        _ = try f.engine.render(seconds: 0.6)
+        try await f.settle()
+        #expect(f.finishedCount == 1)
+        try f.deck.load(f.stereo, start: 3, end: .nan)
+        #expect(f.deck.playRange == nil)
+    }
+
+    @Test("On ne se déplace que dans le passage choisi")
+    func deplacement() throws {
+        let f = try Fixture()
+        let url = f.sandbox.root.appending(path: "long.wav")
+        try writeSine(seconds: 2, sampleRate: 44_100, channels: 2, to: url)
+        try f.deck.load(url, start: 0.5, end: 1.5)
+        f.deck.seek(to: 0.1)
+        #expect(f.deck.position == 0.5)
+        f.deck.seek(to: 1.9)
+        #expect(f.deck.position == 1.5)
+        f.deck.seek(to: 1)
+        #expect(f.deck.position == 1)
+        // Un fichier chargé ensuite, sans bornes, se joue en entier.
+        try f.deck.load(f.stereo)
+        #expect(f.deck.playRange == nil && f.deck.playStart == 0)
+    }
+}
+
+@MainActor
+@Suite("Égaliseur graphique")
+struct GraphicEQTests {
+    /// Le niveau établi (crête, en dB) d'une note pure de `hertz` à `amplitude`, jouée par la platine du lecteur.
+    private func level(_ f: Fixture, hertz: Double, amplitude: Float = 0.5) throws -> (decibels: Double, peak: Float) {
+        let url = f.sandbox.root.appending(path: "note-\(hertz)-\(amplitude).wav")
+        if !FileManager.default.fileExists(atPath: url.path) {
+            let rate = 44_100.0, frames = AVAudioFrameCount(rate)
+            let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+            buffer.frameLength = frames
+            for channel in 0..<2 {
+                for frame in 0..<Int(frames) {
+                    buffer.floatChannelData![channel][frame] = amplitude * Float(sin(2 * Double.pi * hertz * Double(frame) / rate))
+                }
+            }
+            try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        }
+        try f.deck.load(url)
+        f.deck.play()
+        // Le début (la note qui s'établit dans les filtres) compte pour l'écrêtage, pas pour le niveau.
+        let start = try f.engine.render(seconds: 0.3)
+        let settled = try f.engine.render(seconds: 0.3)
+        f.deck.pause()
+        let value = peak(settled)
+        return (20 * log10(Double(value) / Double(amplitude)), max(peak(start), value))
+    }
+
+    @Test("Chaque bande monte et baisse sa fréquence du gain demandé, à 1 dB près")
+    func gainParBande() throws {
+        let f = try Fixture()
+        for (index, hertz) in GraphicEQSettings.frequencies.enumerated() {
+            for gain: Float in [12, -12, 6] {
+                var gains = Array(repeating: Float(0), count: 10)
+                gains[index] = gain
+                let settings = GraphicEQSettings(gains: gains)
+                f.deck.setGraphicEQ(settings)
+                // Le pré-ampli automatique baisse tout d'autant : il est retiré de la mesure.
+                let expected = Double(gain + settings.effectivePreamp(sampleRate: 44_100))
+                let measured = try level(f, hertz: hertz).decibels
+                #expect(abs(measured - expected) < 1, "\(hertz) Hz, \(gain) dB : \(measured) au lieu de \(expected)")
+            }
+        }
+    }
+
+    @Test("Le pré-ampli se baisse de la plus forte hausse, deux bandes voisines comprises")
+    func preampliAutomatique() {
+        #expect(GraphicEQSettings().effectivePreamp(sampleRate: 44_100) == 0)
+        #expect(GraphicEQSettings(gains: [0, 0, -12, 0, 0, 0, 0, 0, 0, 0], preamp: -3).effectivePreamp(sampleRate: 44_100) == -3)
+        let one = GraphicEQSettings(gains: [0, 0, 0, 0, 0, 6, 0, 0, 0, 0])
+        #expect(abs(one.effectivePreamp(sampleRate: 44_100) + 6.5) < 0.1)
+        // Deux voisines à +6 se recouvrent : la courbe passe +6 entre elles.
+        let two = GraphicEQSettings(gains: [0, 0, 0, 0, 6, 6, 0, 0, 0, 0], preamp: -2)
+        #expect(two.effectivePreamp(sampleRate: 44_100) < -8.5)
+        // Hors des bornes, les réglages sont ramenés dedans.
+        let wild = GraphicEQSettings(gains: [40, -40], preamp: 9)
+        #expect(wild.gains[0] == 12 && wild.gains[1] == -12 && wild.preamp == 0 && wild.gains.count == 10)
+    }
+
+    @Test("Toutes les bandes à fond, un son au maximum ne sature jamais, à aucune fréquence")
+    func aucunEcretage() throws {
+        let f = try Fixture()
+        let shapes: [[Float]] = [Array(repeating: 12, count: 10), [12, 0, 12, 0, 12, 0, 12, 0, 12, 0], [12, 12, 12, -12, -12, 12, 12, 0, 12, 12]]
+        let notes = GraphicEQSettings.frequencies + zip(GraphicEQSettings.frequencies, GraphicEQSettings.frequencies.dropFirst()).map { ($0 * $1).squareRoot() }
+        for gains in shapes {
+            f.deck.setGraphicEQ(GraphicEQSettings(gains: gains))
+            for hertz in notes where hertz < 20_000 {
+                let peak = try level(f, hertz: hertz, amplitude: 1).peak
+                #expect(peak <= 1, "\(gains) à \(hertz) Hz : \(peak)")
+            }
+        }
+    }
+
+    @Test("À plat ou éteint, l'égaliseur est contourné : le son ressort exactement le même")
+    func aPlatTransparent() throws {
+        let f = try Fixture()
+        #expect(f.deck.isGraphicEQBypassed)
+        func render() throws -> [Float] {
+            try f.deck.load(f.stereo)
+            f.deck.play()
+            let sound = try f.engine.render(seconds: 0.4)
+            f.deck.pause()
+            // Le pré-ampli passe par le gain de l'isolateur, qui rejoint sa nouvelle valeur en quelques millisecondes
+            // au départ suivant : la comparaison commence après.
+            return Array(UnsafeBufferPointer(start: sound.floatChannelData![0], count: Int(sound.frameLength)).dropFirst(2205))
+        }
+        let before = try render()
+        f.deck.setGraphicEQ(GraphicEQSettings(gains: [0, 0, 0, 0, 0, 6, 0, 0, 0, 0]))
+        #expect(!f.deck.isGraphicEQBypassed)
+        #expect(try render() != before)
+        f.deck.setGraphicEQ(GraphicEQSettings(isOn: false, gains: [0, 0, 0, 0, 0, 6, 0, 0, 0, 0]))
+        #expect(f.deck.isGraphicEQBypassed)
+        #expect(try render() == before)
+        f.deck.setGraphicEQ(GraphicEQSettings())
+        #expect(f.deck.isGraphicEQBypassed)
+        #expect(try render() == before)
+    }
+
+    @Test("Bouger une bande, allumer ou éteindre l'égaliseur, en pleine lecture ou à l'arrêt : jamais de clic")
+    func pasDeClic() throws {
+        let f = try Fixture()
+        let url = f.sandbox.root.appending(path: "bass.wav")
+        try writeSine(seconds: 12, sampleRate: 44_100, channels: 2, frequency: 64, to: url)
+        try f.deck.load(url)
+        f.deck.play()
+        _ = try f.engine.render(seconds: 0.2)
+        var sound: [Float] = []
+        func listen(packets: Int = 30) throws {
+            // Par paquets de 1024 échantillons, comme la carte son.
+            for _ in 0..<packets {
+                let chunk = try f.engine.render(seconds: 1024 / 44_100)
+                sound += UnsafeBufferPointer(start: chunk.floatChannelData![0], count: Int(chunk.frameLength))
+            }
+        }
+        func set(_ gain: Float, isOn: Bool = true) {
+            f.deck.setGraphicEQ(GraphicEQSettings(isOn: isOn, gains: [0, gain, 0, 0, 0, 0, 0, 0, 0, 0]))
+        }
+        let pauses: [() throws -> Void] = [
+            // Éteint pendant une pause, rallumé en pleine lecture.
+            { f.deck.pause(); set(12, isOn: false); f.deck.play() },
+            // Mis à plat puis arrêté aussitôt, relancé, puis rallumé.
+            { set(0); f.deck.pause(); f.deck.play() },
+        ]
+        for gain: Float in [12, -12, 0, 12, 0, 6] {
+            set(gain)
+            try listen()
+        }
+        // Hors ligne, le moteur se met au repos dès la pause, sans laisser le son s'éteindre : la reprise ne compte pas.
+        var resumes: [Int] = []
+        for pause in pauses {
+            try pause()
+            resumes.append(sound.count)
+            try listen(packets: 10)
+            set(12)
+            try listen()
+        }
+        // La note seule (0,5 à 64 Hz) bouge de 0,0046 par échantillon au plus ; un clic serait un saut bien plus grand.
+        let step = (1..<sound.count).filter { index in !resumes.contains { (($0 - 1)..<($0 + 2205)).contains(index) } }
+            .map { abs(sound[$0] - sound[$0 - 1]) }.max() ?? 0
+        #expect(step < 0.01, "\(step)")
+        set(0)
+        #expect(!f.deck.isGraphicEQBypassed)
+        f.deck.pause()
+        #expect(f.deck.isGraphicEQBypassed)
+    }
+}
+
+@Suite("Préréglages de l'égaliseur graphique")
+struct GraphicEQPresetTests {
+    @Test("Enregistrer, remplacer, renommer, supprimer ; un nom vide ou déjà pris ne change rien")
+    func preReglages() throws {
+        var presets = GraphicEQUserPresets()
+        let boost = GraphicEQSettings(gains: [6, 3], preamp: -2)
+        let done1 = presets.save(boost, as: "  Club  ")
+        #expect(done1)
+        #expect(presets.contains("Club") && presets.presets.first?.gains.first == 6 && presets.presets.first?.preamp == -2)
+        let done2 = presets.save(boost, as: "   ")
+        #expect(!done2)
+        // Le même nom remplace (l'app a demandé avant).
+        let done3 = presets.save(GraphicEQSettings(), as: "Club")
+        #expect(done3)
+        #expect(presets.presets.count == 1 && presets.presets[0].gains.allSatisfy { $0 == 0 })
+        let done4 = presets.save(boost, as: "Casque")
+        #expect(done4)
+        let done5 = presets.rename("Club", to: "Casque")
+        #expect(!done5)
+        let done6 = presets.rename("Club", to: "")
+        #expect(!done6)
+        let done7 = presets.rename("Club", to: "Salle")
+        #expect(done7)
+        #expect(presets.presets.map(\.name) == ["Salle", "Casque"])
+        presets.delete("Salle")
+        #expect(presets.presets.map(\.name) == ["Casque"])
+        // Gardés d'un lancement à l'autre ; des réglages abîmés sont ramenés dans les bornes.
+        let data = try JSONEncoder().encode(presets)
+        #expect(try JSONDecoder().decode(GraphicEQUserPresets.self, from: data) == presets)
+        let damaged = Data(#"{"isOn":true,"gains":[50,1],"preamp":4}"#.utf8)
+        let settings = try JSONDecoder().decode(GraphicEQSettings.self, from: damaged)
+        #expect(settings.gains.count == 10 && settings.gains[0] == 12 && settings.preamp == 0)
+        #expect(GraphicEQPreset.builtIn.allSatisfy { $0.gains.count == 10 })
     }
 }

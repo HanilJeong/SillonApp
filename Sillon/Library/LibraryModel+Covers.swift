@@ -94,7 +94,7 @@ extension LibraryModel {
         let albums = (try? catalog.partiallyCoveredAlbums()) ?? []
         let stored = (try? catalog.tracks(rows: albums.flatMap { $0.withCover + $0.withoutCover })) ?? [:]
         let locations = availableLocations
-        run(String(localized: "Lecture des pochettes…"), { _ in
+        run(String(localized: "Lecture des pochettes…"), { [catalog] _ in
             // D'abord voir ce qui est sûr, sans rien écrire.
             var ready: [(jpeg: Data, tracks: [StoredTrack])] = []
             var mixed = 0
@@ -116,7 +116,8 @@ extension LibraryModel {
             }
             var written = 0, problems = 0
             for (jpeg, tracks) in ready {
-                let report = CoverWriter.apply(jpeg, to: tracks, locations: locations)
+                let report = CoverWriter.apply(jpeg, to: tracks, locations: locations, catalog: catalog)
+                try? catalog.recordCover(tracks: report.writtenTracks)
                 written += report.written
                 problems += report.unreachable.count + report.failed.count
             }

@@ -117,12 +117,41 @@ nonisolated enum PlaylistSource: CaseIterable, Sendable {
 extension LibraryModel {
     /// Reprend la bibliothèque d'un autre logiciel, déjà lue : la collection, et les playlists à l'identique
     /// dans un nouveau dossier de la colonne de gauche.
-    func importLibrary(_ result: SourceImport.Result, from source: PlaylistSource) {
+    ///
+    /// `mode` : `.copy`, la musique est copiée dans le dossier Sillon ; `.inPlace`, elle reste où elle est (un seul dossier).
+    func importLibrary(_ result: SourceImport.Result, from source: PlaylistSource, mode: FileAdoption.Mode = .copy) {
+        if mode == .inPlace {
+            importLibraryInPlace(result, from: source)
+            return
+        }
         guard let (location, folder) = locationForNewMusic() else { return }
 
         run(String(localized: "Import de la bibliothèque…"), canStop: true) { [catalog] progress in
-            let report = try await SourceImport.apply(result, named: source.folderName, into: folder, location: location,
-                                                      catalog: catalog, progress: progress)
+            let report = try await SourceImport.apply(result, named: source.folderName, software: source.name, into: folder, location: location,
+                                                      catalog: catalog, backups: Self.catalogFolder.appending(path: LocationFolder.backups),
+                                                      progress: progress)
+            if report.wasStopped {
+                return Notice(title: String(localized: "Import arrêté"),
+                              message: String(localized: "\(report.music.added) morceaux ont été ajoutés ; les playlists ne sont pas encore créées. Relancer l'import reprend où il s'est arrêté."))
+            }
+            await MainActor.run { self.registerUndo(String(localized: "Importer des playlists"), report.undo) }
+            return Self.notice(for: report, result: result, folderName: source.folderName)
+        } failureTitle: {
+            String(localized: "Import impossible")
+        }
+    }
+
+    /// Comme `importLibrary`, sans rien copier : les fichiers restent où ils sont, chaque dossier devient un emplacement.
+    private func importLibraryInPlace(_ result: SourceImport.Result, from source: PlaylistSource) {
+        guard !refusesEdits() else { return }
+        // Un emplacement n'est demandé nulle part : un existant ne sert qu'aux fichiers découpés (cue, musiques de jeux).
+        let destination = newMusicDestination()
+        let backups = Self.catalogFolder.appending(path: LocationFolder.backups)
+
+        run(String(localized: "Import de la bibliothèque…"), canStop: true) { [catalog] progress in
+            let report = try await SourceImport.apply(result, named: source.folderName, software: source.name, into: destination?.1,
+                                                      location: destination?.0, catalog: catalog, mode: .inPlace, backups: backups,
+                                                      progress: progress)
             if report.wasStopped {
                 return Notice(title: String(localized: "Import arrêté"),
                               message: String(localized: "\(report.music.added) morceaux ont été ajoutés ; les playlists ne sont pas encore créées. Relancer l'import reprend où il s'est arrêté."))
@@ -140,11 +169,25 @@ extension LibraryModel {
             String(localized: "\(report.tracks) morceaux dans la source, \(report.playlists) playlists rangées dans le dossier « \(folderName) »."),
             String(localized: "\(report.matched) morceaux étaient déjà dans la bibliothèque."),
         ]
-        if report.music.added > 0 {
-            lines.append(String(localized: "\(report.music.added) morceaux ajoutés (copiés dans Sillon/Musique)."))
+        if report.linkedInPlace > 0 {
+            lines.append(String(localized: "\(report.linkedInPlace) morceaux ajoutés sans copie : leurs fichiers restent où ils sont."))
+        }
+        if report.music.added > report.linkedInPlace {
+            lines.append(String(localized: "\(report.music.added - report.linkedInPlace) morceaux ajoutés (copiés dans Sillon/Musique)."))
         }
         if report.music.alreadyThere > 0 {
             lines.append(String(localized: "\(report.music.alreadyThere) fichiers correspondaient à des morceaux déjà présents."))
+        }
+        if !report.notPlaced.isEmpty {
+            let shown = report.notPlaced.prefix(10).map(\.lastPathComponent).joined(separator: "\n• ")
+            lines.append(String(localized: "\(report.notPlaced.count) fichiers n'ont pas été ajoutés : aucun dossier ne peut les recevoir sans copie (directement dans le dossier de départ ou à la racine d'un disque, dossier en lecture seule, ou fichier à découper). Les ajouter avec « Copier dans Sillon », ou les ranger dans un dossier :\n• \(shown)"))
+        }
+        if report.cueTracks > 0 || report.cuesSetAside > 0 {
+            var line = String(localized: "\(report.cueTracks) morceaux avec cues repris, \(report.cuesSetAside) mis de côté.")
+            if report.cuesSetAside > 0 {
+                line += " " + String(localized: "Les cues mis de côté sont gardés à part dans la bibliothèque : aucun morceau ne leur correspondait avec certitude.")
+            }
+            lines.append(line)
         }
         if !report.notFound.isEmpty {
             let shown = report.notFound.prefix(10).joined(separator: "\n• ")

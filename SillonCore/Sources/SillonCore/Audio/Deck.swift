@@ -29,9 +29,21 @@ public final class Deck {
     /// La boucle en cours, ou `nil`. Le retour au début se fait dans la lecture du son, à l'échantillon près.
     public private(set) var loop: DeckLoop?
 
+    /// Le passage choisi du morceau (début et fin, voir `PlayRange`), ou `nil` : le fichier entier.
+    /// Seul le lecteur en donne un ; la position reste comptée en secondes du fichier.
+    public private(set) var playRange: PlayRange?
+    /// Où la lecture commence et où elle finit, en secondes du fichier.
+    public var playStart: TimeInterval { playRange?.start ?? 0 }
+    public var playEnd: TimeInterval { playRange?.end ?? duration }
+
     /// Appelé (sur le fil principal) quand le morceau a été joué jusqu'au bout.
     /// Jamais appelé après `pause`, `seek`, `load` ou `unload`.
     public var onFinished: (() -> Void)?
+
+    /// Appelé (sur le fil principal) quand le morceau préparé par `prepareFollowing` a pris la suite sans blanc :
+    /// son premier échantillon vient de sortir. La platine est déjà passée à lui (fichier, durée, position).
+    /// Jamais en même temps que `onFinished` pour le même morceau.
+    public var onTrackChanged: (() -> Void)?
 
     // La chaîne de la platine (lecteur → entrée → [vitesse →] égaliseur → mélangeur) est entièrement ici.
     private var player = AVAudioPlayerNode()
@@ -60,6 +72,9 @@ public final class Deck {
     /// pour que l'indicateur de niveau montre le son avant la voie, comme sur une table DJ.
     private let channel: AVAudioMixerNode?
     private let meter: ChannelMeter?
+    /// Platine du lecteur seulement : l'égaliseur graphique à dix bandes, après l'isolateur (qui garde les fondus
+    /// anti-clic et l'horloge). Contourné quand il est à plat ou éteint.
+    private let graphicEQ: AVAudioUnitEQ?
     /// Platines du mixeur : le son « sous la main » quand on fait glisser la forme d'onde (scratch).
     private let scratchSource: ScratchSource?
     private var scratchNode: AVAudioSourceNode?
@@ -70,6 +85,11 @@ public final class Deck {
     private var url: URL?
     /// Le fil qui décode le morceau en avance pendant la lecture sur la carte son.
     private var feeder: DeckFeeder?
+    /// Le morceau à enchaîner sans blanc (voir `prepareFollowing`) : son fichier, ouvert pour la platine, et
+    /// le passage à en jouer. Gardé jusqu'au raccord : chaque nouveau fil (après un saut, une pause) le reçoit.
+    private var following: (url: URL, file: SoundFile, range: PlayRange?)?
+    /// Les enchaînements déjà passés sur le fil en cours (`feeder`).
+    private var joinsSeen = 0
     /// La boucle que suit le son en cours : celle demandée (`loop`), sauf pendant le court instant d'un relais.
     private var soundingLoop: DeckLoop?
     /// Le relais en cours entre les deux lecteurs.
@@ -98,6 +118,7 @@ public final class Deck {
         channel = variableSpeed ? AVAudioMixerNode() : nil
         meter = variableSpeed ? ChannelMeter() : nil
         scratchSource = variableSpeed ? ScratchSource(outputRate: engine.mix.outputFormat(forBus: 0).sampleRate) : nil
+        graphicEQ = variableSpeed ? nil : AVAudioUnitEQ(numberOfBands: GraphicEQSettings.frequencies.count)
         engine.avEngine.attach(player)
         engine.avEngine.attach(spare)
         // Le lecteur au repos reste muet : son volume ne monte que pendant un relais.
@@ -134,9 +155,59 @@ public final class Deck {
             reverb.loadFactoryPreset(.largeHall)
             reverb.wetDryMix = 100
             wet.outputVolume = 0
+        } else if let graphicEQ {
+            // Les bandes d'un `AVAudioUnitEQ` sont contournées tant qu'on ne les active pas.
+            for (band, frequency) in zip(graphicEQ.bands, GraphicEQSettings.frequencies) {
+                band.filterType = .parametric
+                band.frequency = Float(frequency)
+                band.bandwidth = Float(GraphicEQSettings.bandwidth)
+                band.gain = 0
+                band.bypass = false
+            }
+            graphicEQ.globalGain = 0
+            graphicEQ.bypass = true
+            engine.avEngine.attach(graphicEQ)
+            engine.avEngine.connect(equalizer, to: graphicEQ, format: format)
+            engine.avEngine.connect(graphicEQ, to: engine.mix, format: format)
         } else {
             engine.avEngine.connect(equalizer, to: engine.mix, format: format)
         }
+    }
+
+    // MARK: - Égaliseur graphique
+
+    /// Règle l'égaliseur graphique (platine du lecteur seulement ; sans effet ailleurs). Le moteur calcule
+    /// le pré-ampli qui s'applique (`GraphicEQSettings.effectivePreamp`).
+    ///
+    /// Rien ne saute : macOS fait glisser lui-même les gains d'un `AVAudioUnitEQ` (mesuré : un saut de
+    /// +12 à −12 dB d'un coup ne fait pas de marche dans le son). Le pré-ampli est son gain général : il glisse
+    /// au même pas que les bandes, et une hausse ne passe jamais devant la baisse qui la compense.
+    /// Le contournement, lui, claquerait s'il tombait pendant ce glissement ou pendant que du son le traverse :
+    /// revenu à plat, l'égaliseur (qui rend alors le son tel quel) n'est contourné que moteur au repos.
+    public func setGraphicEQ(_ settings: GraphicEQSettings) {
+        guard let graphicEQ, let engine else { return }
+        let applied = settings.applied(sampleRate: engine.sampleRate)
+        for (index, band) in graphicEQ.bands.enumerated() { band.gain = applied?[index] ?? 0 }
+        graphicEQ.globalGain = applied?.last ?? 0
+        if applied != nil { graphicEQ.bypass = false }
+        if !engine.avEngine.isRunning { bypassFlatGraphicEQ() }
+    }
+
+    /// Le pré-ampli que l'égaliseur graphique applique pour `settings`, à la fréquence du moteur.
+    public func effectivePreamp(of settings: GraphicEQSettings) -> Float {
+        settings.effectivePreamp(sampleRate: engine?.sampleRate ?? 44_100)
+    }
+
+    /// Vrai si l'égaliseur graphique est contourné : le son passe tel quel.
+    var isGraphicEQBypassed: Bool { graphicEQ?.bypass ?? true }
+
+    /// Contourne l'égaliseur graphique revenu à plat. Moteur au repos seulement : rien ne le traverse, et le
+    /// vider ne gêne pas le calcul du son (voir `setGraphicEQ`).
+    private func bypassFlatGraphicEQ() {
+        guard let graphicEQ, !graphicEQ.bypass, graphicEQ.globalGain == 0, graphicEQ.bands.allSatisfy({ $0.gain == 0 }) else { return }
+        graphicEQ.bypass = true
+        // Les gains en train de glisser se figent pendant le contournement : vidé ici, il repartira de zéro.
+        graphicEQ.reset()
     }
 
     /// Le plus bas qu'une bande puisse descendre : la bande est alors coupée.
@@ -176,6 +247,8 @@ public final class Deck {
     func clearEffects() {
         isolator.node.reset()
         reverb?.reset()
+        bypassFlatGraphicEQ()
+        graphicEQ?.reset()
     }
 
     /// La réverbération, de 0 (coupée) à 1.
@@ -307,7 +380,7 @@ public final class Deck {
         let (position, isRunning) = renderState
         guard isRunning, let elapsed = engine?.secondsSinceLastRender else { return position }
         // Dans une boucle, la position revient en arrière au tour : pas de plancher à la position de départ.
-        return min(max(fold(position + elapsed * Double(rate)), soundingLoop == nil ? anchor : 0), duration)
+        return min(max(fold(position + elapsed * Double(rate)), soundingLoop == nil ? anchor : 0), playEnd)
     }
 
     /// `time` ramené dans la boucle si on a dépassé sa fin.
@@ -324,18 +397,21 @@ public final class Deck {
         // Un lecteur que le moteur n'a pas encore fait tourner n'a pas d'heure valable.
         guard isPlaying, let time = player.lastRenderTime, time.isSampleTimeValid,
               let played = player.playerTime(forNodeTime: time), played.sampleTime >= 0 else { return (anchor, false) }
-        return (min(max(fold(anchor + Double(played.sampleTime) / played.sampleRate), 0), duration), true)
+        return (min(max(fold(anchor + Double(played.sampleTime) / played.sampleRate), 0), playEnd), true)
     }
 
-    /// Charge un fichier, à l'arrêt, position 0. Remplace le fichier précédent. Lance une erreur si le fichier est illisible.
-    public func load(_ url: URL) throws {
+    /// Charge un fichier, à l'arrêt, au début. Remplace le fichier précédent. Lance une erreur si le fichier est illisible.
+    /// `start` et `end` : le passage à jouer (secondes du fichier) ; des bornes impossibles sont ignorées (`PlayRange.validated`).
+    public func load(_ url: URL, start: TimeInterval? = nil, end: TimeInterval? = nil) throws {
         let newFile = try SoundFile(forReading: url)
         if isScratching { endScratch() }
         stop()
+        following = nil
         file = newFile
         self.url = url
         loop = nil
-        anchor = 0
+        playRange = PlayRange.validated(start: start, end: end, duration: duration)
+        anchor = playStart
         // Une autre fréquence ou un autre nombre de canaux demande une nouvelle connexion, sinon le morceau jouerait à la mauvaise vitesse.
         if newFile.processingFormat != connectedFormat, let engine {
             for node in [player, spare] {
@@ -350,7 +426,7 @@ public final class Deck {
         // Sous la main : la lecture reprendra au relâchement.
         if isScratching { scratchResume?.wasPlaying = true; return }
         guard file != nil, !isPlaying else { return }
-        if anchor >= duration { anchor = 0 }
+        if anchor >= playEnd { anchor = playStart }
         start()
     }
 
@@ -361,7 +437,7 @@ public final class Deck {
         stop()
     }
 
-    /// Va à `time` (borné entre 0 et la durée), en gardant l'état lecture / pause.
+    /// Va à `time` (borné entre 0 et la durée, ou dans le passage choisi), en gardant l'état lecture / pause.
     /// Un saut hors de la boucle la quitte.
     public func seek(to time: TimeInterval) {
         if let loop, !(time >= loop.start && time < loop.end) { self.loop = nil }
@@ -371,7 +447,7 @@ public final class Deck {
     private func jump(to time: TimeInterval) {
         let wasPlaying = isPlaying
         stop()
-        anchor = min(max(time, 0), duration)
+        anchor = playRange?.clamp(time) ?? min(max(time, 0), duration)
         if wasPlaying { start() }
     }
 
@@ -470,7 +546,10 @@ public final class Deck {
         let finished: @Sendable () -> Void = { [weak self] in
             Task { @MainActor in self?.finish(ifGeneration: expected) }
         }
-        let scheduled = schedule(on: incoming, from: startFrame, finished: finished)
+        let changed: @Sendable (AVAudioFramePosition) -> Void = { [weak self] frame in
+            Task { @MainActor in self?.trackChanged(ifGeneration: expected, endFrame: frame) }
+        }
+        let scheduled = schedule(on: incoming, from: startFrame, finished: finished, changed: changed)
         guard scheduled.done else { return false }
         incoming.play(at: AVAudioTime(sampleTime: clock + lead, atRate: sampleRate))
         // Préparé trop tard (disque lent) : le départ tomberait à côté.
@@ -536,6 +615,7 @@ public final class Deck {
         spare = player
         player = pending.incoming
         feeder = pending.feeder
+        joinsSeen = 0
         anchorFrame = pending.startFrame
         if let file { anchor = Double(anchorFrame) / file.processingFormat.sampleRate }
         soundingLoop = pending.loop
@@ -611,10 +691,85 @@ public final class Deck {
     public func unload() {
         if isScratching { endScratch() }
         stop()
+        following = nil
         file = nil
         url = nil
         loop = nil
+        playRange = nil
         anchor = 0
+    }
+
+    // MARK: - Lecture sans blanc
+
+    /// Prépare `url` pour qu'il suive le morceau en cours sans blanc, à l'échantillon près, quand celui-ci finit
+    /// tout seul (voir `GaplessJoin`). Remplace un morceau déjà préparé. `start` et `end` : son passage à jouer.
+    /// Faux si l'enchaînement est impossible (format différent, bornes, boucle, fichier illisible, ou fin du
+    /// morceau en cours déjà signalée) ; ou si un morceau préparé avant celui-ci a déjà pris la suite dans le son
+    /// (`cancelFollowing` faux) : la fin arrive alors comme d'habitude, ou `onTrackChanged` pour l'ancien.
+    @discardableResult
+    public func prepareFollowing(_ url: URL, start: TimeInterval? = nil, end: TimeInterval? = nil) -> Bool {
+        guard cancelFollowing(), let file, let connectedFormat, !isScratching,
+              let next = try? SoundFile(forReading: url), next.length > 0 else { return false }
+        let rate = next.processingFormat.sampleRate
+        let range = PlayRange.validated(start: start, end: end, duration: Double(next.length) / rate)
+        guard GaplessJoin.canChain(currentSampleRate: file.processingFormat.sampleRate,
+                                   currentChannels: Int(file.processingFormat.channelCount),
+                                   currentHasEnd: playRange.map { $0.end < duration } ?? false,
+                                   nextSampleRate: rate, nextChannels: Int(next.processingFormat.channelCount),
+                                   nextHasStart: (range?.start ?? 0) > 0, loopActive: loop != nil, rate: self.rate),
+              // Le lecteur n'accepte que le format de sa connexion : la moindre différence (disposition des canaux) le planterait.
+              next.processingFormat == connectedFormat, file.processingFormat == connectedFormat else { return false }
+        if let feeder, !feeder.setFollowing(Self.following(url, range: range, rate: rate), joinsSeen: joinsSeen) { return false }
+        following = (url, next, range)
+        return true
+    }
+
+    /// Retire le morceau préparé. Faux s'il est trop tard : son premier paquet est déjà programmé derrière la fin
+    /// du morceau en cours ; il jouera, et `onTrackChanged` viendra. Vrai s'il n'y avait rien de préparé.
+    @discardableResult
+    public func cancelFollowing() -> Bool {
+        guard following != nil else { return true }
+        if let feeder, !feeder.setFollowing(nil, joinsSeen: joinsSeen) { return false }
+        following = nil
+        return true
+    }
+
+    /// Rend muet le morceau préparé quand il est trop tard pour le retirer (« Arrêter après ce morceau » armé dans les
+    /// dernières secondes) : le morceau en cours finit entier, le suivant ne s'entend pas, et `onTrackChanged` vient
+    /// à la fin comme d'habitude. Faux s'il n'y a rien à rendre muet, ou s'il reste trop peu du morceau en cours pour
+    /// être sûr que le lecteur n'a pas déjà lu le début du suivant.
+    @discardableResult
+    public func silenceFollowing() -> Bool {
+        guard following != nil, let feeder, isPlaying, playEnd - position > Self.silenceMargin else { return false }
+        return feeder.silenceFollowing()
+    }
+
+    /// Ce qu'il doit rester du morceau en cours pour rendre muet le suivant sans risque : le lecteur lit le son un peu
+    /// avant qu'il sorte, et le fil principal peut être en retard sur la position.
+    static let silenceMargin: TimeInterval = 0.25
+
+    /// Ce que le fil reçoit du morceau préparé : son fichier, et sa fin choisie en échantillons.
+    private static func following(_ url: URL, range: PlayRange?, rate: Double) -> DeckFeeder.Following {
+        DeckFeeder.Following(url: url, end: range.map { AVAudioFramePosition(($0.end * rate).rounded()) })
+    }
+
+    /// Le morceau préparé a pris la suite : la platine passe à lui sans s'arrêter, sans fondu. Le lecteur
+    /// continue de compter ses échantillons depuis son départ : le nouveau commence là où l'ancien a fini
+    /// (`endFrame`, échantillon du fichier précédent), ce qui recale la position sur le nouveau fichier.
+    private func trackChanged(ifGeneration expected: Int, endFrame: AVAudioFramePosition) {
+        guard generation == expected, isPlaying, let following else { return }
+        joinsSeen += 1
+        self.following = nil
+        file = following.file
+        url = following.url
+        playRange = following.range
+        loop = nil
+        soundingLoop = nil
+        anchorFrame -= endFrame
+        anchor = Double(anchorFrame) / following.file.processingFormat.sampleRate
+        startedAt = .now
+        clockAnchor = renderState.position
+        onTrackChanged?()
     }
 
     /// Relance là où on en était (changement de sortie son).
@@ -622,7 +777,7 @@ public final class Deck {
         // Sous la main, rien à relancer : la lecture reprendra au relâchement.
         guard !isScratching else { return }
         // Le système vient d'arrêter le moteur, qui ne sait plus où en était la lecture : l'horloge, si.
-        anchor = min(fold(clockPosition), duration)
+        anchor = min(fold(clockPosition), playEnd)
         stop()
         start()
     }
@@ -663,13 +818,16 @@ public final class Deck {
     /// Programme sur `player` le son du fichier à partir de `startFrame`, en suivant la boucle demandée.
     /// `done` est faux s'il n'y a rien à jouer ; `feeder` est le fil qui nourrit le lecteur (aucun hors ligne).
     private func schedule(on player: AVAudioPlayerNode, from startFrame: AVAudioFramePosition,
-                          finished: @escaping @Sendable () -> Void) -> (done: Bool, feeder: DeckFeeder?) {
+                          finished: @escaping @Sendable () -> Void,
+                          changed: @escaping @Sendable (AVAudioFramePosition) -> Void) -> (done: Bool, feeder: DeckFeeder?) {
         guard let file, let engine else { return (false, nil) }
         let sampleRate = file.processingFormat.sampleRate
         let loopFrames = loop.map { (start: AVAudioFramePosition(($0.start * sampleRate).rounded()), end: AVAudioFramePosition(($0.end * sampleRate).rounded())) }
-        let count = AVAudioFrameCount(max(file.length - startFrame, 0))
+        // La fin choisie, s'il y en a une : le son s'y arrête et la fin de lecture y est signalée.
+        let endFrame = playRange.map { AVAudioFramePosition(($0.end * sampleRate).rounded()) }
+        let count = AVAudioFrameCount(max(min(endFrame ?? file.length, file.length) - startFrame, 0))
         guard count > 0 else { return (false, nil) }
-        if engine.isOffline {
+        if engine.isOffline, !engine.feedsOffline {
             // Hors ligne, le calcul va plus vite que le temps réel : le lecteur lit le fichier lui-même.
             // La fin y est signalée quand le calcul est fait (le son ne « sort » jamais).
             if let frames = loopFrames {
@@ -682,20 +840,33 @@ public final class Deck {
                     Self.scheduleOffline(file, on: player, from: frames.start, count: length) { if index == repeats - 1 { finished() } }
                 }
             } else {
-                Self.scheduleOffline(file, on: player, from: startFrame, count: count, done: finished)
+                Self.scheduleOffline(file, on: player, from: startFrame, count: count, fadesOut: endFrame != nil, done: finished)
             }
             return (true, nil)
         }
         // Sur la carte son, le son est décodé en avance par un fil à part : un disque lent ou occupé
         // (l'analyse lit aussi le SSD) ne fait plus attendre la sortie, donc plus de craquements.
-        guard let url, let feeder = DeckFeeder(url: url, player: player, from: startFrame, loop: loopFrames, onFinished: finished) else { return (false, nil) }
+        let next = following.map { Self.following($0.url, range: $0.range, rate: $0.file.processingFormat.sampleRate) }
+        guard let url, let feeder = DeckFeeder(url: url, player: player, from: startFrame, loop: loopFrames, end: endFrame,
+                                               following: next, endCallback: engine.isOffline ? .dataRendered : .dataPlayedBack,
+                                               onFinished: finished, onTrackChanged: changed) else { return (false, nil) }
         feeder.start()
         return (true, feeder)
     }
 
     /// Hors ligne, programme un passage du fichier : macOS le lit lui-même ; un fichier décodé par FFmpeg est lu d'avance, en entier.
+    /// `fadesOut` : le passage s'arrête à une fin choisie, et s'y éteint comme sur la carte son (`DeckFeeder`).
     private static func scheduleOffline(_ file: SoundFile, on player: AVAudioPlayerNode, from start: AVAudioFramePosition,
-                                        count: AVAudioFrameCount, done: @escaping @Sendable () -> Void) {
+                                        count: AVAudioFrameCount, fadesOut: Bool = false, done: @escaping @Sendable () -> Void) {
+        let tail = fadesOut ? AVAudioFrameCount(min(DeckFeeder.fadeFrames(file), AVAudioFramePosition(count))) : 0
+        if tail > 0, let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: tail) {
+            if count > tail { scheduleOffline(file, on: player, from: start, count: count - tail) {} }
+            file.framePosition = start + AVAudioFramePosition(count - tail)
+            try? file.read(into: buffer, frameCount: tail)
+            buffer.fadeOutEnd()
+            player.scheduleBuffer(buffer, at: nil, options: [], completionCallbackType: .dataRendered) { _ in done() }
+            return
+        }
         if let native = file.native {
             player.scheduleSegment(native, startingFrame: start, frameCount: count, at: nil, completionCallbackType: .dataRendered) { _ in done() }
         } else if let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count) {
@@ -713,11 +884,15 @@ public final class Deck {
         let finished: @Sendable () -> Void = { [weak self] in
             Task { @MainActor in self?.finish(ifGeneration: expected) }
         }
+        let changed: @Sendable (AVAudioFramePosition) -> Void = { [weak self] frame in
+            Task { @MainActor in self?.trackChanged(ifGeneration: expected, endFrame: frame) }
+        }
         // Rien à jouer (on est tombé pile à la fin) : on reste en pause à la durée, sans signal de fin.
         anchorFrame = AVAudioFramePosition(anchor * sampleRate)
-        let programmed = schedule(on: player, from: anchorFrame, finished: finished)
+        let programmed = schedule(on: player, from: anchorFrame, finished: finished, changed: changed)
         guard programmed.done else { return }
         feeder = programmed.feeder
+        joinsSeen = 0
         soundingLoop = loop
         player.volume = 1
         isPlaying = true
@@ -737,7 +912,9 @@ public final class Deck {
     private func finish(ifGeneration expected: Int) {
         guard generation == expected, isPlaying else { return }
         stop()
-        anchor = duration
+        // Le morceau préparé n'a pas pris la suite (fichier devenu illisible, préparé trop tard) : il se chargera comme d'habitude.
+        following = nil
+        anchor = playEnd
         onFinished?()
     }
 }

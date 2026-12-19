@@ -46,7 +46,7 @@ struct PendingImportsSheet: View {
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(Theme.contentBackground)
             .border(Color.secondary.opacity(0.4))
             HStack {
                 Button("Fermer") { model.isShowingPendingImports = false }

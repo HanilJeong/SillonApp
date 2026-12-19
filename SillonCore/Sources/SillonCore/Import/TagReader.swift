@@ -64,6 +64,7 @@ public enum TagReader {
         track.label = fields[.label]
         track.catalogNumber = fields[.catalogNumber]
         track.duration = duration
+        track.readSillonFields(from: file)
         return track
     }
 
@@ -90,6 +91,7 @@ public enum TagReader {
         track.label = audio.tag("publisher", "label", "organization")
         track.catalogNumber = audio.tag("catalognumber", "catalog", "WM/CatalogNo")
         track.duration = Double(audio.length) / audio.processingFormat.sampleRate
+        track.readSillonFields(from: file)
         return track
     }
 
@@ -181,5 +183,28 @@ public enum TagReader {
         // Un zéro veut dire « non renseigné ».
         func positive(_ part: Substring) -> Int? { Int(part.trimmingCharacters(in: .whitespaces)).flatMap { $0 > 0 ? $0 : nil } }
         return (positive(parts[0]), parts.count > 1 ? positive(parts[1]) : nil)
+    }
+}
+
+extension Track {
+    /// Les champs que Sillon écrit depuis la 1.2 (remixeur, invités, version, paroles, note, cœur), relus par TagLib.
+    /// Un champ absent du fichier ne change rien.
+    mutating func readSillonFields(from file: URL) {
+        let found = TagWriter.properties(of: file)
+        guard !found.isEmpty else { return }
+        func text(_ key: String) -> String? {
+            found[key].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        remixer = text("REMIXER") ?? remixer
+        featuring = text("FEATURING") ?? featuring
+        mixName = text("SUBTITLE") ?? mixName
+        lyrics = text("LYRICS") ?? lyrics
+        if let loved = text("LOVED") { isLoved = ["1", "true", "yes"].contains(loved.lowercased()) }
+        // La note : POPM de 0 à 255 (ID3), sinon RATING de 0 à 100 (ou déjà de 0 à 5).
+        if let popm = text("POPM").flatMap(Int.init), popm > 0 {
+            rating = min(5, max(1, Int((Double(popm) / 51).rounded())))
+        } else if let value = text("RATING").flatMap(Int.init), value > 0 {
+            rating = min(5, value <= 5 ? value : Int((Double(value) / 20).rounded()))
+        }
     }
 }

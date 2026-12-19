@@ -107,7 +107,7 @@ public enum FileAdoption {
             report.foundRenamed += 1
         }
 
-        try catalog.setFiles(files)
+        try catalog.setFiles(files, stampingIn: [location.id: locationFolder])
         report.linked = files.count
         report.stillMissing = pending.count - files.count
         progress(pending.count, pending.count)
@@ -238,7 +238,7 @@ public enum FileAdoption {
             files[row] = FileReference(locationID: location.id, path: path)
         }
 
-        try catalog.setFiles(files)
+        try catalog.setFiles(files, stampingIn: [location.id: locationFolder])
         report.linked = files.count
         report.stillMissing = pending.count - files.count
         progress(pending.count, pending.count)

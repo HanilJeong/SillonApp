@@ -39,7 +39,7 @@ for ARCH in arm64 x86_64; do
             --prefix="$TRAVAIL/sortie-$ARCH" \
             --arch="$ARCH" --target-os=darwin --enable-cross-compile \
             --cc="clang -arch $ARCH" \
-            --extra-cflags="-mmacosx-version-min=15.0" --extra-ldflags="-mmacosx-version-min=15.0" \
+            --extra-cflags="-mmacosx-version-min=14.0" --extra-ldflags="-mmacosx-version-min=14.0" \
             --disable-x86asm \
             --enable-static --disable-shared --enable-pic --disable-debug \
             --disable-programs --disable-doc --disable-autodetect --disable-network \

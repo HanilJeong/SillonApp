@@ -3,7 +3,8 @@ import Foundation
 /// Lit l'export XML de rekordbox (Fichier → Exporter la collection au format xml).
 ///
 /// On lit l'arbre `PLAYLISTS`, puis toute la collection : fichier, titre, artiste, album, genre, durée,
-/// note, écoutes, date d'ajout, commentaire. Les cues, BPM et tonalités sont volontairement ignorés.
+/// note, écoutes, date d'ajout, commentaire. Les cues (`POSITION_MARK`), la grille (`TEMPO`), le BPM et la tonalité
+/// sont lus à part (`Result.cueEntries`) : gardés tels quels, jamais appliqués à l'analyse de Sillon.
 public enum RekordboxImporter {
 
     public static func importLibrary(at url: URL) throws -> SourceImport.Result {
@@ -68,7 +69,25 @@ public enum RekordboxImporter {
         if dangling > 0 {
             builder.skipped.append(localized("rekordbox : \(dangling) entrée(s) de playlist sans fichier connu dans la collection"))
         }
-        return builder.finish()
+        if reader.unreadableMarks > 0 {
+            builder.skipped.append(localized("rekordbox : \(reader.unreadableMarks) cue(s) ou ancre(s) de grille sans position lisible"))
+        }
+        // Les cues de chaque entrée, avec le morceau de l'import qui correspond à son fichier.
+        var entries: [SourceCueEntry] = []
+        for id in reader.order {
+            guard let raw = reader.collection[id], !raw.marks.isEmpty else { continue }
+            entries.append(SourceCueEntry(source: "rekordbox", location: raw.location, title: raw.name, artist: raw.artist,
+                                          duration: raw.duration, trackID: raw.fileURL.map { add(raw, at: $0) }, marks: raw.marks,
+                                          isDoubtful: reader.doubtful.contains(id)))
+        }
+        // Les entrées écrasées par un identifiant en double : gardées, mais jamais rattachées.
+        for raw in reader.shadowed where !raw.marks.isEmpty {
+            entries.append(SourceCueEntry(source: "rekordbox", location: raw.location, title: raw.name, artist: raw.artist,
+                                          duration: raw.duration, trackID: nil, marks: raw.marks, isDoubtful: true))
+        }
+        var result = builder.finish()
+        result.cueEntries = entries
+        return result
     }
 
     // MARK: - Lecture du XML
@@ -81,6 +100,7 @@ public enum RekordboxImporter {
         var playCount = 0
         var dateAdded: Date?
         var comments: String?
+        var marks = SourceCues()
         var fileURL: URL? { location.flatMap(SourceImport.fileURL(fromURLString:)) }
     }
 
@@ -101,6 +121,14 @@ public enum RekordboxImporter {
         /// Les identifiants dans l'ordre du fichier.
         var order: [String] = []
         var tops: [Node] = []
+        /// Cues et ancres sans position lisible : signalés, pas inventés.
+        var unreadableMarks = 0
+        /// Les `TrackID` dont un repère est illisible ou qui reviennent plusieurs fois.
+        var doubtful = Set<String>()
+        /// Les entrées écrasées par un `TrackID` en double.
+        var shadowed: [RawTrack] = []
+        /// Le `TRACK` de la collection en cours de lecture, pour ses `POSITION_MARK` et `TEMPO`.
+        private var current: String?
         private var stack: [String] = []
         private var nodes: [Node] = []
 
@@ -110,13 +138,38 @@ public enum RekordboxImporter {
             case "DJ_PLAYLISTS":
                 sawRoot = true
             case "TRACK" where stack.last == "COLLECTION":
+                current = a["TrackID"]
                 guard let id = a["TrackID"] else { break }
-                if collection[id] == nil { order.append(id) }
+                if let earlier = collection[id] {
+                    // Un identifiant en double : le premier est gardé à part, aucun des deux n'est sûr.
+                    shadowed.append(earlier)
+                    doubtful.insert(id)
+                } else {
+                    order.append(id)
+                }
                 collection[id] = RawTrack(name: a["Name"], artist: a["Artist"], album: a["Album"], genre: a["Genre"],
                                           duration: a["TotalTime"].flatMap(TimeInterval.init), location: a["Location"],
                                           rating: SourceImport.stars(from255: a["Rating"]),
                                           playCount: a["PlayCount"].flatMap(Int.init) ?? 0,
-                                          dateAdded: SourceImport.day(a["DateAdded"]), comments: a["Comments"])
+                                          dateAdded: SourceImport.day(a["DateAdded"]), comments: a["Comments"],
+                                          marks: SourceCues(bpm: Self.number(a["AverageBpm"]).flatMap { $0 > 0 ? $0 : nil },
+                                                            key: a["Tonality"].flatMap { $0.isEmpty ? nil : $0 }))
+            case "POSITION_MARK" where stack.last == "TRACK" && stack.dropLast().last == "COLLECTION":
+                guard let id = current else { break }
+                guard let start = Self.number(a["Start"]) else { unreadableMarks += 1; doubtful.insert(id); break }
+                var color: Int?
+                if let red = a["Red"].flatMap(Int.init), let green = a["Green"].flatMap(Int.init), let blue = a["Blue"].flatMap(Int.init) {
+                    color = (red & 0xFF) << 16 | (green & 0xFF) << 8 | (blue & 0xFF)
+                }
+                // `Num` absent : rekordbox l'écrit toujours, -1 pour un memory cue.
+                collection[id]?.marks.cues.append(SourceCue(type: a["Type"].flatMap(Self.integer), slot: a["Num"].flatMap(Self.integer) ?? -1,
+                                                            start: start, end: Self.number(a["End"]),
+                                                            name: a["Name"].flatMap { $0.isEmpty ? nil : $0 }, color: color))
+            case "TEMPO" where stack.last == "TRACK" && stack.dropLast().last == "COLLECTION":
+                guard let id = current else { break }
+                guard let time = Self.number(a["Inizio"]), let bpm = Self.number(a["Bpm"]) else { unreadableMarks += 1; doubtful.insert(id); break }
+                collection[id]?.marks.anchors.append(SourceGridAnchor(time: time, bpm: bpm, meter: a["Metro"].flatMap { $0.isEmpty ? nil : $0 },
+                                                                      beat: a["Battito"].flatMap(Self.integer)))
             case "NODE":
                 let node = Node(name: a["Name"] ?? "", isFolder: a["Type"] == "0", keyType: a["KeyType"] ?? "0")
                 if let parent = nodes.last { parent.children.append(node) } else { tops.append(node) }
@@ -132,6 +185,20 @@ public enum RekordboxImporter {
         func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
             stack.removeLast()
             if name == "NODE" { nodes.removeLast() }
+            if name == "TRACK", stack.last == "COLLECTION" { current = nil }
+        }
+
+        /// Un nombre écrit avec un point, quelle que soit la langue du Mac (`Double(_:)` ne dépend pas des réglages).
+        /// Une virgule seule est acceptée aussi, au cas où un export l'écrirait à la française.
+        static func number(_ text: String?) -> Double? {
+            guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+            if let value = Double(text), value.isFinite { return value }
+            guard !text.contains("."), text.filter({ $0 == "," }).count == 1 else { return nil }
+            return Double(text.replacingOccurrences(of: ",", with: ".")).flatMap { $0.isFinite ? $0 : nil }
+        }
+
+        static func integer(_ text: String) -> Int? {
+            Int(text.trimmingCharacters(in: .whitespaces))
         }
     }
 }

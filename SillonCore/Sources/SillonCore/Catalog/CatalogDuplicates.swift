@@ -82,6 +82,13 @@ extension Catalog {
                 """, arguments: [keep])
             try db.execute(sql: "UPDATE track SET dateAdded = NULL WHERE rowID = ? AND dateAdded = '9999'", arguments: [keep])
             try db.execute(sql: "UPDATE track SET lastPlayed = NULL WHERE rowID = ? AND lastPlayed = ''", arguments: [keep])
+            // L'historique des morceaux retirés passe au morceau gardé, avant la suppression en cascade.
+            let removed = try Row.fetchAll(db, sql: "SELECT title, artist FROM track WHERE rowID IN (\(list))")
+                .map { [$0[1] as String?, $0[0] as String?].compactMap { $0 }.joined(separator: " – ") }
+            try db.execute(sql: "UPDATE trackEvent SET trackRowID = ? WHERE trackRowID IN (\(list))", arguments: [keep])
+            // Les cues rekordbox aussi, ou mis de côté si le morceau gardé a déjà les siens.
+            try Self.mergeCues(db, keeping: keep, removing: others)
+            try Self.record(db, row: keep, kind: .merged, detail: ["removed": removed.joined(separator: " | "), "count": String(others.count)])
             try Self.deleteTracks(others, db)
             return files
         }
@@ -99,9 +106,11 @@ extension Catalog {
     }
 
     /// Retire ces morceaux du catalogue : leurs fichiers, leurs places dans les playlists, leur analyse
-    /// et leurs écritures en attente partent avec (suppression en cascade).
+    /// et leurs écritures en attente partent avec (suppression en cascade). Leurs cues rekordbox, eux, sont
+    /// d'abord mis de côté.
     static func deleteTracks(_ rows: [Int64], _ db: Database) throws {
         guard !rows.isEmpty else { return }
+        try stashCues(db, rows: rows, reason: .removed)
         try db.execute(sql: "DELETE FROM track WHERE rowID IN (\(rows.map(String.init).joined(separator: ",")))")
     }
 }

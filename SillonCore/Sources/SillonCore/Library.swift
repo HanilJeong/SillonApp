@@ -24,11 +24,23 @@ public struct Track: Identifiable, Hashable, Sendable, Codable {
     public var label: String?
     public var catalogNumber: String?
     public var country: String?
+    /// Le remixeur, les artistes invités (« feat. ») et la version du mix (« Extended Mix »), à part du titre.
+    public var remixer: String?
+    public var featuring: String?
+    public var mixName: String?
+    /// Les paroles, en texte libre.
+    public var lyrics: String?
+    /// Les champs créés par l'utilisateur : nom du champ → valeur.
+    public var customFields: [String: String] = [:]
     /// Où en est la recherche de la fiche du disque ; `nil` pour un morceau qui n'est pas concerné
     /// (ajouté avant que Sillon ne cherche les fiches).
     public var releaseState: ReleaseState?
     /// Durée en secondes.
     public var duration: TimeInterval?
+    /// Le début et la fin choisis pour la lecture, en secondes du fichier (`nil` : début ou fin du fichier).
+    /// Propres à Sillon : jamais écrits dans le fichier. Seul le lecteur les suit (voir `PlayRange`).
+    public var startTime: TimeInterval?
+    public var stopTime: TimeInterval?
     /// Note de 0 à 5 étoiles (0 = pas de note).
     public var rating = 0
     public var isLoved = false

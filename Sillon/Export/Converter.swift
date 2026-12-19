@@ -162,17 +162,24 @@ extension LibraryModel {
                 // Un fichier copié tel quel est déjà dans le bon format : rien à remplacer.
                 var usedPaths = try catalog.usedPaths(in: location.id)
                 var replaced = 0
+                var left: [String] = []
                 for (index, result) in results.sorted(by: { $0.key < $1.key }) where result.outcome == .converted {
                     guard let row = rows[index] else { continue }
                     do {
-                        try await FileReplacement.replace(rows: [row], with: result.file, convertForCDJ: false, into: libraryFolder,
-                                                          location: location, catalog: catalog, locations: locations, usedPaths: &usedPaths)
+                        let done = try await FileReplacement.replace(rows: [row], with: result.file, convertForCDJ: false, into: libraryFolder,
+                                                                     location: location, catalog: catalog, locations: locations, usedPaths: &usedPaths)
                         replaced += 1
+                        left += done.oldFilesLeft
                     } catch {
                         failures.append("\(items[index].track?.title ?? result.file.lastPathComponent) : \(error.localizedDescription)")
                     }
                 }
-                lines.append(String(localized: "\(replaced) morceaux remplacés par leur version convertie ; les anciens fichiers sont dans le dossier « Archive » de la bibliothèque."))
+                if left.isEmpty {
+                    lines.append(String(localized: "\(replaced) morceaux remplacés par leur version convertie ; les anciens fichiers sont dans le dossier « Archive » de la bibliothèque."))
+                } else {
+                    lines.append(String(localized: "\(replaced) morceaux remplacés par leur version convertie."))
+                    lines.append(LibraryModel.oldFilesLeftLine(left))
+                }
                 if copied > 0 { lines.append(String(localized: "\(copied) étaient déjà dans ce format : inchangés.")) }
             }
             if unavailable > 0 {
@@ -210,6 +217,8 @@ struct ConverterSheet: View {
     @State private var showsAdvanced = false
     /// Le codage et la qualité de chaque fichier, lus à l'ouverture : pour les avertissements.
     @State private var sources: [(codec: AudioCodec, quality: AudioQuality)] = []
+    /// Les morceaux choisis qui portent des cues rekordbox : à signaler avant de remplacer leurs fichiers.
+    @State private var cueTracks = 0
 
     private var folder: URL {
         folderPath.isEmpty ? model.defaultConversionFolder : URL(fileURLWithPath: folderPath, isDirectory: true)
@@ -260,6 +269,7 @@ struct ConverterSheet: View {
             replaceInLibrary = request.suggestsReplacing && request.canReplaceInLibrary
         }
         .task {
+            cueTracks = (try? model.catalog.cueTrackCount(rows: request.rows.compactMap { $0 })) ?? 0
             let files = request.items.map(\.file)
             sources = await Task.detached(priority: .userInitiated) {
                 files.compactMap { file in
@@ -358,6 +368,11 @@ struct ConverterSheet: View {
         }
         if replaceInLibrary, !target.isLossless || fake > 0 {
             lines.append(String(localized: "Les morceaux de la bibliothèque seront remplacés par ces fichiers ; les anciens restent dans le dossier « Archive »."))
+        }
+        if replaceInLibrary, cueTracks > 0 {
+            lines.append(cueTracks == 1
+                ? String(localized: "1 morceau a des cues rekordbox. Ils sont gardés, mais la version convertie peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier.")
+                : String(localized: "\(cueTracks) morceaux ont des cues rekordbox. Ils sont gardés, mais la version convertie peut commencer un peu plus tôt ou plus tard : leurs positions sont à vérifier."))
         }
         return lines
     }

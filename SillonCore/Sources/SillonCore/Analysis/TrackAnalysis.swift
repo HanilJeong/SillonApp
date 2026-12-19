@@ -53,6 +53,16 @@ public struct Waveform: Hashable, Sendable {
     public init(levels: [UInt8]) {
         self.levels = levels
     }
+
+    /// Les tranches d'un passage du morceau, de `from` à `to` (fractions de sa durée) : la barre du lecteur
+    /// ne montre que ce qu'il joue, quand un début ou une fin sont choisis.
+    public func cropped(from: Double, to: Double) -> Waveform {
+        let count = Double(levels.count)
+        let first = Int((min(max(from, 0), 1) * count).rounded(.down))
+        let last = Int((min(max(to, 0), 1) * count).rounded(.up))
+        guard last > first else { return self }
+        return Waveform(levels: Array(levels[first..<last]))
+    }
 }
 
 /// Une tonalité : sa tonique et son mode.
@@ -91,5 +101,10 @@ public struct MusicalKey: Hashable, Sendable {
         let major = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
         let minor = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "G♯", "A", "B♭", "B"]
         return isMinor ? minor[tonic] + "m" : major[tonic]
+    }
+
+    /// La notation classique écrite dans les fichiers, en caractères simples : « Am », « F#m », « Bb ».
+    public var fileNotation: String {
+        classic.replacingOccurrences(of: "♯", with: "#").replacingOccurrences(of: "♭", with: "b")
     }
 }

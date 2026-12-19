@@ -10,8 +10,13 @@ struct AlbumHeader: View {
     var album: AlbumSummary?
     @State private var duration: TimeInterval = 0
 
-    /// Les morceaux à lire : ceux de l'album dans l'ordre du disque, ou la playlist affichée.
-    private var rows: [Int64] { album.map { model.rows(of: $0) } ?? model.rows }
+    /// Les morceaux à lire : ceux de l'album affichés (une recherche peut en cacher) dans l'ordre du disque,
+    /// ou la playlist affichée. Le compte, la durée et « Lire » parlent des mêmes (manche 5, tour 976).
+    private var rows: [Int64] {
+        guard let album else { return model.rows }
+        let shown = Set(model.rows)
+        return model.rows(of: album).filter(shown.contains)
+    }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -25,13 +30,21 @@ struct AlbumHeader: View {
                     .frame(width: 56, height: 56)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(album.map(LibraryModel.title(of:)) ?? model.sectionTitle)
-                    .font(.headline)
+                if album == nil, case .playlist(let id)? = model.selection {
+                    // Le nom d'une playlist se renomme d'un clic, ici comme dans la colonne de gauche.
+                    Text(model.sectionTitle)
+                        .font(.headline)
+                        .onTapGesture { model.renamingPlaylist = id }
+                        .help("Cliquer pour renommer")
+                } else {
+                    Text(album.map(LibraryModel.title(of:)) ?? model.sectionTitle)
+                        .font(.headline)
+                }
                 if let album {
                     Text(LibraryModel.artist(of: album))
                         .foregroundStyle(.secondary)
                 }
-                Text("^[\(model.rows.count) morceau](inflect: true) · \(Self.durationText(duration))")
+                Text("^[\(rows.count) morceau](inflect: true) · \(Self.durationText(duration))")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -43,11 +56,13 @@ struct AlbumHeader: View {
             }
             .prominentButton()
             .buttonStyle(.borderedProminent)
+            .disabled(rows.isEmpty)
             Button {
                 model.player.playShuffled(rows)
             } label: {
                 Label("Aléatoire", systemImage: "shuffle")
             }
+            .disabled(rows.isEmpty)
             .themedButtons()
         }
         .padding(.horizontal, 14)
@@ -59,12 +74,10 @@ struct AlbumHeader: View {
         }
     }
 
-    /// « 48 min » ou « 1 h 12 min ».
+    /// « 48 min » ou « 1 h 12 min », arrondi comme le total de la barre du bas ; « 12 s » sous la minute, pas « 0 min ».
     private static func durationText(_ seconds: TimeInterval) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.hour, .minute]
-        formatter.unitsStyle = .abbreviated
-        formatter.zeroFormattingBehavior = .dropAll
-        return formatter.string(from: seconds) ?? ""
+        let rounded = seconds.rounded()
+        let units: Set<Duration.UnitsFormatStyle.Unit> = rounded > 0 && rounded < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(rounded).formatted(.units(allowed: units, width: .abbreviated))
     }
 }

@@ -128,6 +128,22 @@ struct ImportTests {
         #expect(sandbox.exists("Disque/Sillon/Archive/Artiste inconnu/Album inconnu/Un.m4a"))
     }
 
+    @Test func unMorceauAvecDesCuesNEstJamaisRemplaceDOffice() async throws {
+        _ = try await add(try writeSound("Arrivées/Un.m4a"))
+        let row = try #require(try catalog.trackRows(matching: TrackQuery()).first)
+        let marks = SourceCues(cues: [SourceCue(type: 0, slot: 0, start: 1)])
+        try catalog.storeSourceCues(attaching: [(row, SourceCueEntry(source: "rekordbox", location: nil, title: nil, artist: nil,
+                                                                     duration: nil, trackID: nil, marks: marks))],
+                                    settingAside: [], backups: nil)
+        let better = try writeSound("Mieux/Un.wav")
+        let before = try paths()
+
+        let report = try await add(better)
+        #expect(report.upgraded.isEmpty && report.withCues == [better] && report.handled.isEmpty && report.rows.isEmpty)
+        #expect(try paths() == before)
+        #expect(try catalog.cues(row: row).cues.count == 1)
+    }
+
     @Test func uneMoinsBonneVersionEstLaisseeDeCote() async throws {
         _ = try await add(try writeSound("Arrivées/Un.wav"))
         let report = try await add(try writeSound("Moins bien/Un.m4a"))

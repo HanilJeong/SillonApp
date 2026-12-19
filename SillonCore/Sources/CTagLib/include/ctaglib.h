@@ -10,7 +10,10 @@ enum {
     SILLON_TITLE = 1 << 0, SILLON_ARTIST = 1 << 1, SILLON_ALBUM_ARTIST = 1 << 2, SILLON_ALBUM = 1 << 3,
     SILLON_COMPOSER = 1 << 4, SILLON_GENRE = 1 << 5, SILLON_GROUPING = 1 << 6, SILLON_COMMENTS = 1 << 7,
     SILLON_YEAR = 1 << 8, SILLON_TRACK = 1 << 9, SILLON_DISC = 1 << 10, SILLON_COMPILATION = 1 << 11,
-    SILLON_LABEL = 1 << 12, SILLON_CATALOG = 1 << 13
+    SILLON_LABEL = 1 << 12, SILLON_CATALOG = 1 << 13,
+    SILLON_BPM = 1 << 14, SILLON_KEY = 1 << 15, SILLON_RATING = 1 << 16, SILLON_LOVED = 1 << 17,
+    SILLON_REMIXER = 1 << 18, SILLON_FEATURING = 1 << 19, SILLON_MIX_NAME = 1 << 20, SILLON_LYRICS = 1 << 21,
+    SILLON_CUSTOM = 1 << 22
 };
 
 /* Les infos à écrire. Un texte NULL ou vide, un nombre à 0 : le tag est retiré.
@@ -20,6 +23,17 @@ typedef struct {
     int year, trackNumber, trackCount, discNumber, discCount;
     int isCompilation;
     unsigned int fields;
+    /* Le BPM (arrondi à l'entier dans le fichier, 0 = retiré), la tonalité en notation classique (« Am »),
+       la note de 0 à 5 et le cœur. */
+    double bpm;
+    const char *key;
+    int rating, isLoved;
+    /* Remixeur, invités (« feat. »), version du mix (« Extended Mix »), paroles. */
+    const char *remixer, *featuring, *mixName, *lyrics;
+    /* Les champs à soi : `customCount` paires nom → valeur. Une valeur vide retire le champ. */
+    const char *const *customNames;
+    const char *const *customValues;
+    int customCount;
 } SillonTags;
 
 typedef enum {
@@ -43,6 +57,11 @@ int sillon_set_cover(const char *path, SillonFormat format, const unsigned char 
 /* La première pochette du fichier : renvoie ses octets (à libérer avec free) et pose leur nombre
    dans `length`, ou NULL s'il n'y en a pas. */
 unsigned char *sillon_read_cover(const char *path, SillonFormat format, unsigned int *length);
+
+/* Les infos du fichier lues par TagLib (BPM, tonalité, remixeur, paroles, champs à soi…), sous la forme
+   « NOM\x1Fvaleur\x1E » répétée (à libérer avec free), ou NULL si le fichier est illisible. La note d'un cadre
+   ID3 POPM arrive sous le nom « POPM », de 0 à 255. */
+char *sillon_read_properties(const char *path, SillonFormat format);
 
 /* 1 si le fichier porte une pochette, sans la copier ni lire les propriétés audio. */
 int sillon_has_cover(const char *path, SillonFormat format);

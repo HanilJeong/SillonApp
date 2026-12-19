@@ -4,12 +4,13 @@ import SillonCore
 /// La colonne de gauche : la bibliothèque entière, puis les playlists et leurs dossiers.
 struct SidebarView: View {
     @Bindable var model: LibraryModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
             list
             // Le mini visualiseur a sa propre section sous la liste : il ne passe plus par-dessus les playlists.
-            if model.player.showsMiniVisualizer && !model.player.isVisualizerWindowOpen {
+            if model.player.showsMiniVisualizer && !model.player.isVisualizerWindowOpen && !model.player.isMiniPlayerOpen {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
                     SectionTitle("Visualiseur")
@@ -75,6 +76,14 @@ struct SidebarView: View {
                     .buttonStyle(.plain)
                     .badge(model.soulseekPending.count)
                 }
+                // Des fichiers modifiés dans un autre logiciel : discret, et seulement tant qu'il reste des différences.
+                if !model.fileChanges.isEmpty {
+                    Button { openWindow(id: FileChangesWindow.id) } label: {
+                        Label("Modifiés ailleurs", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(.plain)
+                    .badge(model.fileChanges.count)
+                }
             } header: {
                 SectionTitle("À vérifier")
             }
@@ -116,6 +125,9 @@ struct SidebarView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
             }
+            // Un fond : dans une fenêtre basse, les lignes qui défilent passent dessous sans se voir au travers du « + ».
+            .themed { $0.background(Color(nsColor: Theme.panel)) }
+            .background(.bar)
         }
     }
 
@@ -156,6 +168,10 @@ private struct PlaylistRow: View {
     @FocusState private var isNameFocused: Bool
     /// Depuis quand cette playlist est choisie : un clic sur son nom, un peu plus tard, la renomme (comme dans le Finder).
     @State private var selectedSince: Date?
+    /// Le renommage par clic lent, en attente le temps d'un double-clic.
+    @State private var slowClick: Task<Void, Never>?
+    private var dropTarget = PlaylistDropTarget.shared
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Label {
@@ -174,8 +190,19 @@ private struct PlaylistRow: View {
                     }
             } else {
                 Text(node.summary.name)
+                    // Un double-clic sur le nom le renomme aussi : c'est le geste qu'on essaie d'abord.
+                    .simultaneousGesture(TapGesture(count: 2).onEnded {
+                        slowClick?.cancel()
+                        model.renamingPlaylist = node.id
+                    })
                     .simultaneousGesture(TapGesture().onEnded {
-                        if let selectedSince, Date.now.timeIntervalSince(selectedSince) > 0.6 {
+                        guard let selectedSince, Date.now.timeIntervalSince(selectedSince) > 0.6 else { return }
+                        // Le clic lent attend de savoir si c'est le début d'un double-clic (comme dans le Finder) :
+                        // sinon le champ s'ouvre entre les deux clics, et le second le referme aussitôt.
+                        slowClick?.cancel()
+                        slowClick = Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
+                            guard !Task.isCancelled else { return }
                             model.renamingPlaylist = node.id
                         }
                     })
@@ -200,9 +227,27 @@ private struct PlaylistRow: View {
         .onChange(of: model.selection == .playlist(node.id), initial: true) { _, isSelected in
             selectedSince = isSelected ? .now : nil
         }
+        // Toute la largeur de la ligne reçoit le glisser, pas seulement le nom : le cadre ne s'éteint pas en passant à côté.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .draggable(DragPayload.playlist + node.id.uuidString)
         // Des morceaux lâchés sur une playlist s'y ajoutent ; une playlist lâchée sur un dossier s'y range.
-        .dropDestination(for: String.self) { items, _ in model.drop(items, onto: node.id) }
+        .dropDestination(for: String.self) { items, _ in
+            dropTarget.clear()
+            return model.drop(items, onto: node.id)
+        } isTargeted: { targeted in
+            if targeted { dropTarget.enter(node.summary) } else { dropTarget.leave(node.id) }
+        }
+        .overlay {
+            if dropTarget.id == node.id {
+                Rectangle()
+                    .fill(Theme.accent.opacity(0.25))
+                    .strokeBorder(Theme.accent, lineWidth: 2)
+                    .padding(.horizontal, -4)
+                    .padding(.vertical, -2)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     @ViewBuilder private func groupMenu(_ ids: [Playlist.ID]) -> some View {
@@ -247,8 +292,69 @@ private struct PlaylistRow: View {
             if !node.summary.isFolder {
                 Button("Dupliquer") { model.duplicatePlaylist(node.id) }
                 Button("Exporter…") { model.exportPlaylist(node.id) }
+                Button("Graver un CD…") {
+                    DiscBurnRequest.shared.ask(.playlist(node.id))
+                    openWindow(id: DiscBurnWindow.id)
+                }
+                Button("Bilan de santé…") { model.healthRequest = SetHealthRequest(playlist: node.id, name: node.summary.name) }
             }
             Divider()
             Button("Supprimer…", role: .destructive) { model.deletePlaylist(node.id) }
+    }
+}
+
+/// La ligne de la colonne de gauche allumée pendant un glisser : là où les morceaux ou la playlist tomberont.
+/// Une seule à la fois, et seulement si elle accepte ce qui est glissé : des morceaux sur une playlist (pas intelligente),
+/// une playlist sur un dossier. Elle s'éteint en sortant de la ligne, au lâcher, et dès que le bouton de la souris est
+/// relâché où que ce soit (un glisser annulé, lâché ailleurs ou hors de la fenêtre ne la laisse jamais allumée).
+@MainActor @Observable
+final class PlaylistDropTarget {
+    static let shared = PlaylistDropTarget()
+    private(set) var id: Playlist.ID?
+    @ObservationIgnored private var watch: Task<Void, Never>?
+    @ObservationIgnored private var pendingLeave: Task<Void, Never>?
+
+    func enter(_ summary: PlaylistSummary) {
+        pendingLeave?.cancel()
+        pendingLeave = nil
+        let next = Self.accepts(summary) ? summary.id : nil
+        if next != id { id = next }
+        guard id != nil, watch == nil else { return }
+        watch = Task { [weak self] in
+            // Pendant le glisser, le bouton reste enfoncé ; relâché, le glisser est fini quoi qu'il arrive.
+            while !Task.isCancelled, NSEvent.pressedMouseButtons & 1 != 0 {
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+            self?.clear()
+        }
+    }
+
+    /// La sortie attend un instant : macOS signale parfois une sortie suivie aussitôt d'une entrée sur la même ligne
+    /// quand le pointeur bouge, et le cadre clignoterait. Une vraie sortie l'éteint 0,12 s plus tard.
+    func leave(_ playlist: Playlist.ID) {
+        guard id == playlist else { return }
+        pendingLeave?.cancel()
+        pendingLeave = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled, let self, self.id == playlist else { return }
+            self.clear()
+        }
+    }
+
+    func clear() {
+        pendingLeave?.cancel()
+        pendingLeave = nil
+        id = nil
+        watch?.cancel()
+        watch = nil
+    }
+
+    /// Ce que porte le glisser en cours, lu dans le presse-papiers du glisser.
+    private static func accepts(_ target: PlaylistSummary) -> Bool {
+        let items = NSPasteboard(name: .drag).pasteboardItems?.compactMap { $0.string(forType: .string) } ?? []
+        if items.contains(where: { $0.hasPrefix(DragPayload.tracks) }) { return !target.isFolder && !target.isSmart }
+        let playlists = items.filter { $0.hasPrefix(DragPayload.playlist) }
+        if !playlists.isEmpty { return target.isFolder && !playlists.contains(DragPayload.playlist + target.id.uuidString) }
+        return false
     }
 }

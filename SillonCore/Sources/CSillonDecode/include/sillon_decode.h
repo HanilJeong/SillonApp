@@ -10,6 +10,11 @@ extern "C" {
 /* Décode, par FFmpeg, les formats que macOS ne lit pas (WMA, Monkey's Audio, WavPack, Musepack, DSD, Shorten…), et
    rejoue, par Game_Music_Emu, les musiques de jeux (SPC, VGM, NSF, GBS…) : 44,1 kHz, stéréo.
    Le son sort toujours en nombres à virgule (32 bits), un tableau par canal, en mono ou en stéréo. */
+/* Compteurs partagés entre le fil du son et le fil principal, sans verrou (macOS 14 n'a pas `Atomic` en Swift). */
+static inline int64_t sillon_atomic_load(const int64_t *value) { return __atomic_load_n(value, __ATOMIC_SEQ_CST); }
+static inline void sillon_atomic_store(int64_t *value, int64_t newValue) { __atomic_store_n(value, newValue, __ATOMIC_SEQ_CST); }
+static inline void sillon_atomic_add(int64_t *value, int64_t delta) { __atomic_fetch_add(value, delta, __ATOMIC_SEQ_CST); }
+
 typedef struct SillonDecoder SillonDecoder;
 
 typedef struct {

@@ -12,12 +12,17 @@ struct TrackFilter: Equatable {
     var sampleRates: Set<String> = []
     var artist = ""
     var album = ""
+    var remixer = ""
+    var featuring = ""
+    var mixName = ""
     var bpmFrom: Double?
     var bpmTo: Double?
     /// `MusicalKey.index`.
     var key: Int?
     var compatibleKeys = false
     var minRating = 0
+    /// Seulement les morceaux aimés (♥).
+    var lovedOnly = false
     var minBitRate: Double?
     var addedInLastDays: Double?
 
@@ -35,9 +40,13 @@ struct TrackFilter: Equatable {
         case .sampleRate: sampleRates = []
         case .artist: artist = ""
         case .album: album = ""
+        case .remixer: remixer = ""
+        case .featuring: featuring = ""
+        case .mixName: mixName = ""
         case .bpm: bpmFrom = nil; bpmTo = nil
         case .key: key = nil; compatibleKeys = false
         case .rating: minRating = 0
+        case .loved: lovedOnly = false
         case .bitRate: minBitRate = nil
         case .addedIn: addedInLastDays = nil
         }
@@ -66,11 +75,16 @@ struct TrackFilter: Equatable {
         let artist = artist.trimmingCharacters(in: .whitespaces), album = album.trimmingCharacters(in: .whitespaces)
         if !artist.isEmpty { add([SmartCondition(.artist, .contains, text: artist)]) }
         if !album.isEmpty { add([SmartCondition(.album, .contains, text: album)]) }
+        for (field, text) in [(SmartCondition.Field.remixer, remixer), (.featuring, featuring), (.mixName, mixName)] {
+            let text = text.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty { add([SmartCondition(field, .contains, text: text)]) }
+        }
         if bpmFrom != nil || bpmTo != nil {
             add([SmartCondition(.bpm, .between, number: bpmFrom ?? 0, number2: bpmTo ?? 999)])
         }
         if let key { add([SmartCondition(.key, compatibleKeys ? .compatibleWith : .is, number: Double(key))]) }
         if minRating > 0 { add([SmartCondition(.rating, .greaterThan, number: Double(minRating) - 0.5)]) }
+        if lovedOnly { add([SmartCondition(.loved, .is)]) }
         if let minBitRate { add([SmartCondition(.bitRate, .greaterThan, number: minBitRate - 0.5)]) }
         if let addedInLastDays { add([SmartCondition(.dateAdded, .inLast, number: addedInLastDays)]) }
         return rules
@@ -87,7 +101,7 @@ struct TrackFilter: Equatable {
 
 /// Un champ de filtre que le dépliant peut montrer en colonne.
 enum FilterField: String, CaseIterable, Identifiable {
-    case year, genre, label, country, format, sampleRate, artist, album, bpm, key, rating, bitRate, addedIn
+    case year, genre, label, country, format, sampleRate, artist, album, remixer, featuring, mixName, bpm, key, rating, loved, bitRate, addedIn
 
     var id: String { rawValue }
 
@@ -101,9 +115,13 @@ enum FilterField: String, CaseIterable, Identifiable {
         case .sampleRate: "Échantillonnage"
         case .artist: "Artiste"
         case .album: "Album"
+        case .remixer: "Remixeur"
+        case .featuring: "Invité"
+        case .mixName: "Version"
         case .bpm: "BPM"
         case .key: "Tonalité"
         case .rating: "Note minimale"
+        case .loved: "Aimés ♥"
         case .bitRate: "Débit minimal"
         case .addedIn: "Ajouté depuis"
         }
@@ -161,18 +179,25 @@ struct FilterPanel: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        scopeTag
-                        addMenu
-                    }
-                    .padding(.trailing, 14)
-                    ForEach(model.filterFields) { field in
+            ScrollViewReader { scroller in
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            scopeTag
+                            addMenu
+                        }
+                        .padding(.trailing, 14)
+                        ForEach(model.filterFields) { field in
+                            Divider()
+                            column(field).padding(.horizontal, 12).id(field)
+                        }
                         Divider()
-                        column(field).padding(.horizontal, 12)
                     }
-                    Divider()
+                }
+                // Le filtre qu'on vient d'ajouter s'ajoute au bout : il vient à l'écran au lieu de rester à moitié caché.
+                .onChange(of: model.filterFields) { old, new in
+                    guard new.count > old.count, let added = new.last else { return }
+                    withAnimation { scroller.scrollTo(added, anchor: .trailing) }
                 }
             }
             VStack(alignment: .trailing, spacing: 8) {
@@ -191,7 +216,7 @@ struct FilterPanel: View {
                     .disabled(!model.filter.isActive)
                 Button("Garder en playlist intelligente") { model.keepFilterAsPlaylist() }
                     .disabled(model.filter.asPlaylistRules == nil)
-                    .help("Enregistre ces filtres comme playlist intelligente, sur toute la bibliothèque. Possible avec une seule valeur cochée par filtre.")
+                    .help("Enregistre ces filtres comme playlist intelligente, sur toute la bibliothèque : la vue et la recherche ne sont pas gardées. Possible avec une seule valeur cochée par filtre.")
                 Spacer(minLength: 0)
             }
             .controlSize(.small)
@@ -202,8 +227,8 @@ struct FilterPanel: View {
         .frame(height: 170)
         .background(Theme.bar)
         .overlay(alignment: .bottom) { Divider() }
-        // Les valeurs proposées suivent la vue.
-        .task(id: "\(String(describing: model.selection))|\(model.browsedName ?? "")|\(model.openedAlbum?.id.description ?? "")") {
+        // Les valeurs proposées suivent la vue, la recherche et les infos modifiées (⌘I).
+        .task(id: "\(String(describing: model.selection))|\(model.browsedName ?? "")|\(model.openedAlbum?.id.description ?? "")|\(model.search)|\(model.contentVersion)") {
             for field in FilterField.allCases.compactMap(\.listed) { choices[field] = await model.filterChoices(for: field) }
         }
     }
@@ -314,6 +339,12 @@ struct FilterPanel: View {
             TextField("contient…", text: $model.filter.artist)
         case .album:
             TextField("contient…", text: $model.filter.album)
+        case .remixer:
+            TextField("contient…", text: $model.filter.remixer)
+        case .featuring:
+            TextField("contient…", text: $model.filter.featuring)
+        case .mixName:
+            TextField("contient…", text: $model.filter.mixName)
         case .key:
             VStack(alignment: .leading, spacing: 8) {
                 Picker("", selection: $model.filter.key) {
@@ -323,7 +354,7 @@ struct FilterPanel: View {
                     }
                 }
                 .labelsHidden().fixedSize()
-                Toggle("et compatibles", isOn: $model.filter.compatibleKeys).disabled(model.filter.key == nil)
+                Toggle("et compatibles", isOn: $model.filter.compatibleKeys).disabled(model.filter.key == nil).themedCheckboxes()
             }
         case .rating:
             Picker("", selection: $model.filter.minRating) {
@@ -331,6 +362,8 @@ struct FilterPanel: View {
                 ForEach(1...5, id: \.self) { Text(String(repeating: "★", count: $0) + ($0 < 5 ? " +" : "")).tag($0) }
             }
             .labelsHidden().fixedSize()
+        case .loved:
+            Toggle("seulement les aimés ♥", isOn: $model.filter.lovedOnly).themedCheckboxes()
         case .bitRate:
             HStack {
                 TextField("", value: $model.filter.minBitRate, format: .number).frame(width: 60)
@@ -393,7 +426,7 @@ private struct ChoiceList: View {
                         Toggle(name(value), isOn: Binding(
                             get: { chosen.contains(value) },
                             set: { if $0 { chosen.insert(value) } else { chosen.remove(value) } }))
-                            .lineLimit(1)
+                            .lineLimit(1).themedCheckboxes()
                     }
                     if shown.isEmpty {
                         Text("Aucune valeur dans cette liste").font(.caption).foregroundStyle(.tertiary)

@@ -18,10 +18,14 @@ struct BrowseColumn: View {
             set: { if case .group(let name) = $0 { model.browsedName = name } else { model.browsedName = nil } }
         )) {
             Text(grouping == .artist ? "Tous les artistes" : grouping == .genre ? "Tous les genres" : "Tous les labels")
-                .badge(model.trackCount)
+                .badge(model.groupsTotal ?? model.trackCount)
                 .tag(Row.all)
             ForEach(model.groups) { group in
                 Text(LibraryModel.name(of: group.name, in: grouping))
+                    // Un nom très long tient sur une ligne, coupé au milieu ; il est en entier au survol.
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(LibraryModel.name(of: group.name, in: grouping))
                     .foregroundStyle(group.name.isEmpty ? .secondary : .primary)
                     .badge(group.trackCount)
                     .tag(Row.group(group.name))

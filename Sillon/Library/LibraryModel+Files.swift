@@ -9,7 +9,8 @@ extension LibraryModel {
     func importITunesLibrary(at url: URL) {
         run(String(localized: "Import de la bibliothèque…")) { [catalog] _ in
             let result = try ITunesImporter.importLibrary(at: url)
-            try catalog.replaceContents(with: result.library)
+            // Une copie du catalogue juste avant : tout va être remplacé.
+            try catalog.replaceContents(with: result.library, backups: Self.catalogFolder.appending(path: LocationFolder.backups))
             let tracks = result.library.tracks.count, playlists = result.library.playlists.filter { $0.kind != .folder }.count
             let counts = (tracks == 1 ? String(localized: "1 morceau") : String(localized: "\(tracks) morceaux")) + ", "
                 + (playlists == 1 ? String(localized: "1 playlist.") : String(localized: "\(playlists) playlists."))
@@ -173,6 +174,27 @@ extension LibraryModel {
         }
     }
 
+    /// Fichier → « Mettre à jour le fichier XML… » : réécrit le fichier tout de suite, pour l'ouvrir dans
+    /// rekordbox sans se demander si la dernière modification y est déjà.
+    func writeBridgeNow() {
+        bridgeTask?.cancel()
+        bridgeTask = nil
+        activity = String(localized: "Mise à jour du fichier XML…")
+        Task { [catalog, bridgeFile] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try ITunesExporter.write(catalog, to: bridgeFile) }
+            }.value
+            activity = nil
+            switch result {
+            case .success:
+                notice = Notice(title: String(localized: "Fichier XML à jour"),
+                                message: String(localized: "Dans rekordbox, actualiser « rekordbox xml » dans la colonne de gauche ; dans Traktor, clic droit sur « iTunes » → « Refresh »."))
+            case .failure(let error):
+                notice = Notice(title: String(localized: "Mise à jour du fichier XML impossible"), message: error.localizedDescription)
+            }
+        }
+    }
+
     /// Montre dans le Finder le fichier bibliothèque (XML au format iTunes) que lisent rekordbox, Traktor, Serato…
     func revealBridgeFile() {
         if !FileManager.default.fileExists(atPath: bridgeFile.path) {
@@ -207,7 +229,9 @@ extension LibraryModel {
         // De la musique attendait peut-être ce disque dans le dossier « À importer »,
         // et des infos modifiées pendant son absence attendent d'être écrites dans ses fichiers.
         scanInbox()
-        writePendingTags()
+        // Les fichiers sont comparés AVANT que les écritures en attente ne partent : un fichier changé ailleurs ne reçoit
+        // pas une ancienne valeur sans que la différence soit montrée.
+        compareThenWritePendingTags()
 
         // On retient où chaque disque a été vu, et on y dépose la sauvegarde du jour.
         let catalog = catalog

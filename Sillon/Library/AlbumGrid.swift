@@ -92,6 +92,7 @@ private struct AlbumMenu: View {
         }
         Button("Afficher dans le Finder") { model.revealInFinder(rows) }
         Button("Convertir…") { model.requestConversion(of: rows) }
+        Button("Relire les infos du fichier") { model.rereadFiles(of: rows) }
         Button("Chercher la pochette…") { model.searchCover(for: rows) }
         if albums.count > 1 {
             Button("Chercher les fiches de ces \(albums.count) albums…") { model.searchReleases(of: albums) }

@@ -24,6 +24,9 @@ struct TrackTable: NSViewRepresentable {
     let model: LibraryModel
     /// Le morceau en cours de lecture, mis en avant dans le tableau.
     let playingRow: Int64?
+    /// Sa place dans la liste affichée, quand c'est elle qui joue dans le même ordre : un morceau présent deux fois
+    /// n'est alors mis en avant qu'à la place qui joue. Sinon nil, et toutes ses places le sont.
+    let playingIndex: Int?
     /// La liste affichée est une playlist qu'on peut réordonner et dont on peut retirer des morceaux.
     let canEdit: Bool
 
@@ -41,6 +44,8 @@ struct TrackTable: NSViewRepresentable {
         onSort = { model.setSort(key: $0, ascending: $1) }
         availableLocations = Set(model.availableLocations.keys)
         playingRow = model.player.currentRow
+        let queue = model.player.queue
+        playingIndex = queue.items == model.rows ? queue.index : nil
     }
 
     func makeCoordinator() -> Coordinator {
@@ -76,13 +81,18 @@ struct TrackTable: NSViewRepresentable {
         tableView.doubleAction = #selector(Coordinator.playClickedRow)
         tableView.menu = NSMenu()
         tableView.menu?.delegate = context.coordinator
+        // Clic droit sur l'en-tête : les colonnes à montrer ou à cacher (retenues par l'autosave).
+        tableView.headerView?.menu = NSMenu()
+        tableView.headerView?.menu?.delegate = context.coordinator
         // Largeur et ordre des colonnes sont retenus d'un lancement à l'autre.
         tableView.autosaveName = "TrackTable"
         tableView.autosaveTableColumns = true
         placeLabelColumnOnce(in: tableView)
+        placeLovedColumnOnce(in: tableView)
         context.coordinator.tableView = tableView
         model.selectedTrackRows = { [weak coordinator = context.coordinator] in coordinator?.selectedRows ?? [] }
         model.revealRow = { [weak coordinator = context.coordinator] in coordinator?.reveal($0) ?? false }
+        model.selectRows = { [weak coordinator = context.coordinator] in coordinator?.selectIfShown($0) ?? false }
 
         let scrollView = NSScrollView()
         scrollView.documentView = tableView
@@ -115,10 +125,21 @@ struct TrackTable: NSViewRepresentable {
         tableView.moveColumn(from, toColumn: from < year ? year : year + 1)
     }
 
+    /// Une seule fois aussi : la colonne du cœur (ajoutée en 1.2) se range juste après la note.
+    private func placeLovedColumnOnce(in tableView: NSTableView) {
+        let flag = "lovedColumnPlaced"
+        guard !UserDefaults.standard.bool(forKey: flag) else { return }
+        UserDefaults.standard.set(true, forKey: flag)
+        let from = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(Column.loved.rawValue))
+        let rating = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(Column.rating.rawValue))
+        guard from >= 0, rating >= 0 else { return }
+        tableView.moveColumn(from, toColumn: from < rating ? rating : rating + 1)
+    }
+
     enum Column: String, CaseIterable {
-        case index, title, duration, bpm, key, analysis, quality, format, bitRate, sampleRate, bitDepth, artist, album, genre, year, label, rating, playCount, dateAdded
+        case index, title, duration, bpm, key, analysis, quality, format, bitRate, sampleRate, bitDepth, artist, album, genre, year, label, rating, loved, playCount, dateAdded
         // Cachées au départ : à montrer par le menu des colonnes (clic droit sur l'en-tête).
-        case lastPlayed, composer, comments, grouping, catalogNumber, country
+        case lastPlayed, composer, comments, grouping, catalogNumber, country, remixer, featuring, mixName
 
         /// Le tri « naturel » : l'ordre de la playlist.
         static let naturalSortKey = "natural"
@@ -142,6 +163,7 @@ struct TrackTable: NSViewRepresentable {
             case .label: String(localized: "Label")
             case .year: String(localized: "Année")
             case .rating: String(localized: "Note")
+            case .loved: "♥"
             case .playCount: String(localized: "Écoutes")
             case .dateAdded: String(localized: "Date d'ajout")
             case .lastPlayed: String(localized: "Dernière écoute")
@@ -150,6 +172,9 @@ struct TrackTable: NSViewRepresentable {
             case .grouping: String(localized: "Regroupement")
             case .catalogNumber: String(localized: "N° de catalogue")
             case .country: String(localized: "Pays")
+            case .remixer: String(localized: "Remixeur")
+            case .featuring: String(localized: "Invités")
+            case .mixName: String(localized: "Version")
             }
         }
 
@@ -172,6 +197,7 @@ struct TrackTable: NSViewRepresentable {
             case .label: 140
             case .year: 52
             case .rating: 84
+            case .loved: 30
             case .playCount: 64
             case .dateAdded: 92
             case .lastPlayed: 110
@@ -180,6 +206,9 @@ struct TrackTable: NSViewRepresentable {
             case .grouping: 120
             case .catalogNumber: 110
             case .country: 100
+            case .remixer: 140
+            case .featuring: 140
+            case .mixName: 120
             }
         }
 
@@ -200,7 +229,7 @@ struct TrackTable: NSViewRepresentable {
 
         var isHiddenByDefault: Bool {
             switch self {
-            case .lastPlayed, .composer, .comments, .grouping, .catalogNumber, .country: true
+            case .lastPlayed, .composer, .comments, .grouping, .catalogNumber, .country, .remixer, .featuring, .mixName: true
             default: false
             }
         }
@@ -217,8 +246,10 @@ struct TrackTable: NSViewRepresentable {
             column.title = title
             column.width = width
             // Les cinq étoiles et le titre de la colonne, en anglais aussi (une largeur retenue plus petite est agrandie).
-            column.minWidth = self == .rating ? 84 : 36
-            column.headerCell.alignment = isNumeric ? .right : .left
+            column.minWidth = self == .rating ? 84 : self == .loved ? 24 : 36
+            if self == .loved { column.headerToolTip = String(localized: "Aimé : un clic sur le cœur d'un morceau le met ou l'enlève.") }
+            // Le cœur est centré dans sa colonne étroite, son titre aussi.
+            column.headerCell.alignment = isNumeric ? .right : self == .loved ? .center : .left
             column.isHidden = self.isHiddenByDefault
             if self == .analysis {
                 // Une coche par morceau analysé : pas de tri sur cette colonne. Assez large pour son titre
@@ -240,6 +271,7 @@ struct TrackTable: NSViewRepresentable {
         private let model: LibraryModel
         private var player: PlayerModel { model.player }
         private var playingRow: Int64?
+        private var playingIndex: Int?
         private var listVersion = -1
         private var canEdit = false
         /// Les lignes en train d'être glissées.
@@ -254,6 +286,8 @@ struct TrackTable: NSViewRepresentable {
         private var onSort: (TrackQuery.SortKey?, Bool) -> Void = { _, _ in }
         /// Vrai pendant que c'est nous qui réglons le tri du tableau, pour ne pas le renvoyer au modèle.
         private var isSettingSort = false
+        /// Les morceaux sélectionnés au clic sur un en-tête : ils le restent une fois la liste retriée.
+        private var selectionToSort: [Int64]?
 
         private var availableLocations: Set<MusicLocation.ID> = []
 
@@ -280,19 +314,35 @@ struct TrackTable: NSViewRepresentable {
             }
             if table.rowsVersion != rowsVersion {
                 rowsVersion = table.rowsVersion
+                let oldRows = rows, wasSelected = selectedRows
                 rows = table.rows
                 tableView.reloadData()
                 tableView.deselectAll(nil)
                 // Une autre liste s'ouvre en haut ; la même liste modifiée ne bouge pas.
                 if table.listVersion != listVersion {
                     listVersion = table.listVersion
-                    tableView.scrollRowToVisible(0)
+                    // Retriée : la sélection reste et vient à l'écran ; sinon, une autre liste s'ouvre en haut.
+                    if let sorted = selectionToSort, oldRows.count == rows.count, let first = keepSelection(of: sorted, from: oldRows) {
+                        tableView.scrollRowToVisible(first)
+                    } else {
+                        tableView.scrollRowToVisible(0)
+                    }
+                    selectionToSort = nil
+                } else {
+                    keepSelection(of: wasSelected, from: oldRows)
                 }
                 playingRow = table.playingRow
+                playingIndex = table.playingIndex
                 if let row = model.pendingReveal, reveal(row) { model.pendingReveal = nil }
+                // Pas sur une liste vidée le temps de lire la nouvelle : la sélection attend ses lignes.
+                if !model.pendingSelection.isEmpty, !rows.isEmpty {
+                    select(model.pendingSelection)
+                    model.pendingSelection = []
+                }
                 editedRelease = nil
-            } else if contentChanged || table.playingRow != playingRow {
+            } else if contentChanged || table.playingRow != playingRow || table.playingIndex != playingIndex {
                 playingRow = table.playingRow
+                playingIndex = table.playingIndex
                 // Mêmes lignes, mais leur contenu a pu changer (disque branché, fichiers reliés, lecture).
                 tableView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<rows.count),
                                      columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
@@ -353,6 +403,7 @@ struct TrackTable: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
             guard !isSettingSort else { return }
+            selectionToSort = selectedRows
             let sort = currentSort(of: tableView)
             onSort(sort.key, sort.ascending)
         }
@@ -387,13 +438,21 @@ struct TrackTable: NSViewRepresentable {
                 stars.onRate = { [model] rating in model.edit([id]) { $0.rating = rating } }
                 return cell
             }
+            if column == .loved, let heart = cell as? LovedCellView {
+                // Un cœur vide tant que le morceau n'est pas aimé : un clic le remplit, un autre le vide.
+                heart.isLoved = stored?.track.isLoved ?? false
+                heart.isHidden = stored == nil
+                let id = rows[row]
+                heart.onToggle = { [model] in model.edit([id]) { $0.isLoved.toggle() } }
+                return cell
+            }
             cell.textField?.stringValue = text(for: column, row: row, stored: stored)
             if column.isRenamable {
                 cell.textField?.isEditable = stored != nil
                 cell.textField?.delegate = self
             }
             let isAvailable = stored?.file.map { availableLocations.contains($0.locationID) } ?? false
-            let isPlaying = column == .title && rows[row] == playingRow
+            let isPlaying = column == .title && rows[row] == playingRow && (playingIndex.map { $0 == row } ?? true)
             (cell as? ThemedCellView)?.normalColor = !isAvailable ? Theme.unavailableText
                 : isPlaying ? Theme.playingText
                 : column == .bpm && stored?.isBPMDoubtful == true ? .systemOrange : Self.color(for: column)
@@ -410,9 +469,20 @@ struct TrackTable: NSViewRepresentable {
 
         // MARK: Renommer
 
+        /// Le champ modifié sur place dans lequel on a vraiment tapé.
+        private weak var typedField: NSTextField?
+
+        func controlTextDidChange(_ notification: Notification) {
+            typedField = notification.object as? NSTextField
+        }
+
         /// Fin de la modification sur place d'un titre, d'un artiste, d'un album ou d'un genre.
+        /// Rien n'est enregistré si rien n'a été tapé : un champ resté ouvert garde l'ancienne valeur, et l'écrirait
+        /// par-dessus celle que la fiche d'infos vient d'enregistrer (manche 5, tours 1096 et 1100).
         func controlTextDidEndEditing(_ notification: Notification) {
             guard let tableView, let field = notification.object as? NSTextField else { return }
+            guard typedField === field else { return }
+            typedField = nil
             let index = tableView.row(for: field), columnIndex = tableView.column(for: field)
             guard index >= 0, index < rows.count, columnIndex >= 0,
                   let column = Column(rawValue: tableView.tableColumns[columnIndex].identifier.rawValue),
@@ -451,6 +521,9 @@ struct TrackTable: NSViewRepresentable {
         @objc func playClickedRow() {
             guard let tableView, tableView.clickedRow >= 0 else { return }
             player.play(rows, at: tableView.clickedRow)
+            // Le premier clic, sur une ligne déjà sélectionnée, a pu ouvrir le titre ou l'artiste à la modification :
+            // un double-clic veut jouer, pas renommer.
+            if tableView.window?.firstResponder is NSText { tableView.window?.makeFirstResponder(tableView) }
         }
 
         /// Les lignes visées par le clic droit : la sélection si le clic est dedans, sinon la ligne cliquée.
@@ -492,6 +565,9 @@ struct TrackTable: NSViewRepresentable {
             case .composer: return text(.composer, column.title, track.composer)
             case .grouping: return text(.grouping, column.title, track.grouping)
             case .catalogNumber: return text(.catalogNumber, column.title, track.catalogNumber)
+            case .remixer: return text(.remixer, column.title, track.remixer)
+            case .featuring: return text(.featuring, column.title, track.featuring)
+            case .mixName: return text(.mixName, column.title, track.mixName)
             // Les valeurs issues de l'analyse : pas d'entrée tant que le morceau n'est pas analysé.
             case .format: return text(.format, column.title, stored.properties?.format)
             case .bitRate:
@@ -518,12 +594,39 @@ struct TrackTable: NSViewRepresentable {
                 guard let key = stored.key else { return [] }
                 return [ValueFilter(condition: SmartCondition(.key, .is, number: Double(key.index)),
                                     title: "\(column.title) \(key.camelot) · \(key.classic)")]
+            case .loved:
+                guard track.isLoved else { return [] }
+                return [ValueFilter(condition: SmartCondition(.loved, .is), title: String(localized: "Aimés ♥"))]
             case .rating:
                 guard track.rating > 0 else { return [] }
                 return [ValueFilter(condition: SmartCondition(.rating, .is, number: Double(track.rating)),
                                     title: "\(column.title) \(String(repeating: "★", count: track.rating))")]
             default: return []
             }
+        }
+
+        @objc private func toggleStopAfterCurrent() {
+            model.player.toggleStopAfterCurrent()
+        }
+
+        /// Le menu de l'en-tête : une ligne cochée par colonne affichée. Le titre reste toujours là, et le numéro
+        /// suit la playlist (il n'a de sens que dans son ordre).
+        private func columnsMenu(_ menu: NSMenu) {
+            guard let tableView else { return }
+            for tableColumn in tableView.tableColumns {
+                guard let column = Column(rawValue: tableColumn.identifier.rawValue), column != .title, column != .index else { continue }
+                let title = column == .loved ? String(localized: "♥ Aimé") : column.title
+                let item = menu.addItem(withTitle: title, action: #selector(toggleColumn), keyEquivalent: "")
+                item.target = self
+                item.representedObject = column.rawValue
+                item.state = tableColumn.isHidden ? .off : .on
+            }
+        }
+
+        @objc private func toggleColumn(_ item: NSMenuItem) {
+            guard let id = item.representedObject as? String,
+                  let tableColumn = tableView?.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(id)) else { return }
+            tableColumn.isHidden.toggle()
         }
 
         @objc private func showTracksOfValue(_ item: NSMenuItem) {
@@ -533,11 +636,21 @@ struct TrackTable: NSViewRepresentable {
 
         func menuNeedsUpdate(_ menu: NSMenu) {
             menu.removeAllItems()
+            if menu === tableView?.headerView?.menu {
+                columnsMenu(menu)
+                return
+            }
             guard !clickedRows.isEmpty else { return }
             for (title, action) in [(String(localized: "Lire"), #selector(playClickedRow)),
                                     (String(localized: "Lire ensuite"), #selector(playClickedRowsNext)),
                                     (String(localized: "Lire en dernier"), #selector(addClickedRowsToQueue))] {
                 menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+            }
+            // Sur le morceau en cours seulement, coché tant qu'il est armé.
+            if clickedRows.count == 1, clickedRows.first == model.player.currentRow {
+                let item = menu.addItem(withTitle: String(localized: "Arrêter après ce morceau"), action: #selector(toggleStopAfterCurrent), keyEquivalent: "")
+                item.target = self
+                item.state = model.player.stopAfter.isArmed ? .on : .off
             }
             menu.addItem(.separator())
             let filters = valueFilters
@@ -551,6 +664,10 @@ struct TrackTable: NSViewRepresentable {
             if clickedRows.count == 1 {
                 menu.addItem(withTitle: String(localized: "Renommer"), action: #selector(renameClickedRow), keyEquivalent: "").target = self
             }
+            // Tous déjà aimés : le menu propose de les retirer ; sinon, de tous les aimer.
+            let allLoved = clickedIndexes.allSatisfy { track(at: $0)?.track.isLoved == true }
+            menu.addItem(withTitle: allLoved ? String(localized: "Ne plus aimer") : String(localized: "Aimer ♥"),
+                         action: allLoved ? #selector(unloveClickedRows) : #selector(loveClickedRows), keyEquivalent: "").target = self
             menu.addItem(withTitle: String(localized: "Afficher dans le Finder"), action: #selector(revealClickedRows), keyEquivalent: "").target = self
             menu.addItem(withTitle: String(localized: "Qualité audio"), action: #selector(showQualityOfClickedRow), keyEquivalent: "").target = self
             menu.addItem(withTitle: String(localized: "Spectrogramme"), action: #selector(showSpectrogramOfClickedRow), keyEquivalent: "").target = self
@@ -559,17 +676,22 @@ struct TrackTable: NSViewRepresentable {
             menu.addItem(withTitle: isAnalyzed ? String(localized: "Réanalyser le son") : String(localized: "Analyser le son"),
                          action: #selector(analyzeClickedRows), keyEquivalent: "").target = self
             let bpmItem = menu.addItem(withTitle: String(localized: "Corriger le BPM"), action: nil, keyEquivalent: "")
+            // Sans aucun BPM dans la sélection, il n'y a rien à corriger : les choix sont grisés.
+            let hasBPM = clickedIndexes.prefix(500).contains { track(at: $0)?.bpm != nil }
+            if !hasBPM { bpmItem.toolTip = String(localized: "Aucun BPM à corriger : analyser le son d'abord.") }
             let bpmMenu = NSMenu()
             for correction in BPMCorrection.allCases {
                 if correction == .confirm { bpmMenu.addItem(.separator()) }
-                let item = bpmMenu.addItem(withTitle: correction.title, action: #selector(correctBPMOfClickedRows), keyEquivalent: "")
+                let item = bpmMenu.addItem(withTitle: correction.title, action: hasBPM ? #selector(correctBPMOfClickedRows) : nil, keyEquivalent: "")
                 item.target = self
                 item.representedObject = correction.rawValue
             }
             bpmItem.submenu = bpmMenu
             menu.addItem(withTitle: String(localized: "Convertir…"), action: #selector(convertClickedRows), keyEquivalent: "").target = self
+            menu.addItem(withTitle: String(localized: "Relire les infos du fichier"), action: #selector(rereadFilesOfClickedRows), keyEquivalent: "").target = self
             menu.addItem(withTitle: String(localized: "Chercher la pochette…"), action: #selector(searchCoverOfClickedRows), keyEquivalent: "").target = self
             menu.addItem(withTitle: String(localized: "Chercher la fiche du disque…"), action: #selector(searchReleaseOfClickedRows), keyEquivalent: "").target = self
+            menu.addItem(withTitle: String(localized: "Nettoyer les tags…"), action: #selector(cleanTagsOfClickedRows), keyEquivalent: "").target = self
             if clickedRows.count == 1 {
                 menu.addItem(withTitle: String(localized: "Charger sur la platine A"), action: #selector(loadClickedRowOnDeckA), keyEquivalent: "").target = self
                 menu.addItem(withTitle: String(localized: "Charger sur la platine B"), action: #selector(loadClickedRowOnDeckB), keyEquivalent: "").target = self
@@ -594,7 +716,7 @@ struct TrackTable: NSViewRepresentable {
                     item.submenu = submenu
                 }
             }
-            if canEdit {
+            if canEdit || model.canRemoveFromShownPlaylist {
                 menu.addItem(withTitle: String(localized: "Retirer de la playlist"),
                              action: #selector(removeClickedRows), keyEquivalent: "").target = self
             }
@@ -667,7 +789,7 @@ struct TrackTable: NSViewRepresentable {
         }
 
         @objc private func removeClickedRows() {
-            model.removeFromShownPlaylist(at: clickedIndexes)
+            if canEdit { model.removeFromShownPlaylist(at: clickedIndexes) } else { model.removeFromShownPlaylist(shownIndexes: clickedIndexes) }
         }
 
         /// Touche Supprimer : retire la sélection de la playlist (les morceaux restent dans la bibliothèque).
@@ -675,9 +797,11 @@ struct TrackTable: NSViewRepresentable {
             guard let tableView else { return }
             if canEdit {
                 model.removeFromShownPlaylist(at: tableView.selectedRowIndexes)
+            } else if model.canRemoveFromShownPlaylist {
+                // Une playlist cherchée ou triée : Supprimer en retire quand même la sélection, jamais de la bibliothèque.
+                model.removeFromShownPlaylist(shownIndexes: tableView.selectedRowIndexes)
             } else if !model.isShowingPlaylist || model.isShowingSmartPlaylist {
-                // Hors d'une playlist qu'on peut modifier, Supprimer retire de la bibliothèque. Dans une playlist
-                // filtrée ou triée, il ne fait rien : on ne veut pas supprimer des fichiers par erreur.
+                // Hors d'une playlist qu'on peut modifier, Supprimer retire de la bibliothèque.
                 model.removeFromLibrary(selectedRows)
             }
         }
@@ -695,6 +819,7 @@ struct TrackTable: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
                        willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
             draggedIndexes = rowIndexes
+            OwnDrag.rows = rowIndexes.compactMap { $0 < rows.count ? rows[$0] : nil }
             OwnDrag.isActive = true
         }
 
@@ -725,6 +850,14 @@ struct TrackTable: NSViewRepresentable {
             model.showInfo(of: clickedRows)
         }
 
+        @objc private func loveClickedRows() {
+            model.edit(clickedRows) { $0.isLoved = true }
+        }
+
+        @objc private func unloveClickedRows() {
+            model.edit(clickedRows) { $0.isLoved = false }
+        }
+
         @objc private func convertClickedRows() {
             model.requestConversion(of: clickedRows)
         }
@@ -745,8 +878,16 @@ struct TrackTable: NSViewRepresentable {
             model.showQuality(of: rows[tableView.clickedRow])
         }
 
+        @objc private func rereadFilesOfClickedRows() {
+            model.rereadFiles(of: clickedRows)
+        }
+
         @objc private func searchCoverOfClickedRows() {
             model.searchCover(for: clickedRows)
+        }
+
+        @objc private func cleanTagsOfClickedRows() {
+            model.requestCleanup(of: clickedRows)
         }
 
         @objc private func searchReleaseOfClickedRows() {
@@ -778,7 +919,10 @@ struct TrackTable: NSViewRepresentable {
 
         /// Sélectionne le morceau `row` et fait défiler jusqu'à lui ; faux s'il n'est pas dans la liste.
         func reveal(_ row: Int64) -> Bool {
-            guard let tableView, let index = rows.firstIndex(of: row) else { return false }
+            // Le morceau en cours, dans la liste qui joue : sa place exacte, même s'il y est deux fois.
+            let queue = player.queue
+            let playing = row == player.currentRow && queue.items == rows ? queue.index : nil
+            guard let tableView, let index = playing ?? rows.firstIndex(of: row) else { return false }
             tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             tableView.scrollRowToVisible(index)
             tableView.window?.makeFirstResponder(tableView)
@@ -793,6 +937,33 @@ struct TrackTable: NSViewRepresentable {
             guard let first = indexes.first else { return }
             tableView.selectRowIndexes(indexes, byExtendingSelection: false)
             tableView.scrollRowToVisible(first)
+        }
+
+        /// La même liste, modifiée ou retriée (un titre changé dans ⌘I l'a déplacé) : les morceaux sélectionnés le restent,
+        /// sans faire défiler. Pas un morceau dont une ligne vient de partir (retiré d'une playlist où il était deux fois) :
+        /// son autre ligne ne doit pas se retrouver sélectionnée à sa place.
+        /// Rend la place de la première ligne gardée.
+        @discardableResult
+        private func keepSelection(of selected: [Int64], from oldRows: [Int64]) -> Int? {
+            guard let tableView, !selected.isEmpty else { return nil }
+            func counts(_ list: [Int64]) -> [Int64: Int] { list.reduce(into: [:]) { $0[$1, default: 0] += 1 } }
+            let before = counts(oldRows), after = counts(rows)
+            // Autant de lignes qu'il y en avait de sélectionnées pour ce morceau : une seule des deux places d'un doublon.
+            var wanted = counts(selected).filter { before[$0.key] == after[$0.key] }
+            let indexes = IndexSet(rows.indices.filter { index in
+                guard let left = wanted[rows[index]], left > 0 else { return false }
+                wanted[rows[index]] = left - 1
+                return true
+            })
+            if !indexes.isEmpty { tableView.selectRowIndexes(indexes, byExtendingSelection: false) }
+            return indexes.first
+        }
+
+        /// Sélectionne `chosen` dans la liste affichée ; faux s'il n'y a pas de liste.
+        func selectIfShown(_ chosen: [Int64]) -> Bool {
+            guard tableView != nil, !rows.isEmpty else { return false }
+            select(chosen)
+            return true
         }
 
         /// Les morceaux sélectionnés, lus au moment où on les demande.
@@ -832,6 +1003,11 @@ struct TrackTable: NSViewRepresentable {
             }
             if column == .rating {
                 let cell = RatingCellView()
+                cell.identifier = identifier
+                return cell
+            }
+            if column == .loved {
+                let cell = LovedCellView()
                 cell.identifier = identifier
                 return cell
             }
@@ -885,6 +1061,7 @@ struct TrackTable: NSViewRepresentable {
             case .label: return track.label ?? ""
             case .year: return track.year.map(String.init) ?? ""
             case .rating: return String(repeating: "★", count: track.rating)
+            case .loved: return track.isLoved ? "♥" : ""
             case .playCount: return track.playCount > 0 ? String(track.playCount) : ""
             case .dateAdded: return track.dateAdded.map { Self.dateFormatter.string(from: $0) } ?? ""
             case .lastPlayed: return track.lastPlayed.map { Self.dateFormatter.string(from: $0) } ?? ""
@@ -893,6 +1070,9 @@ struct TrackTable: NSViewRepresentable {
             case .grouping: return track.grouping ?? ""
             case .catalogNumber: return track.catalogNumber ?? ""
             case .country: return track.country ?? ""
+            case .remixer: return track.remixer ?? ""
+            case .featuring: return track.featuring ?? ""
+            case .mixName: return track.mixName ?? ""
             }
         }
 
@@ -932,17 +1112,30 @@ final class TrackTableView: NSTableView {
 
     /// Les étoiles et le texte de la colonne Qualité reçoivent leur clic, au lieu de la sélection de la ligne.
     override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
-        if event?.type == .leftMouseDown, responder is RatingCellView || (responder as? ClickableLabel)?.onClick != nil { return true }
+        if event?.type == .leftMouseDown, responder is RatingCellView || responder is LovedCellView || (responder as? ClickableLabel)?.onClick != nil { return true }
         return super.validateProposedFirstResponder(responder, for: event)
     }
+
+    /// Le moment de la dernière lettre tapée dans la liste (aller à un titre en tapant son début).
+    private var typedAt: TimeInterval = -.infinity
 
     override func keyDown(with event: NSEvent) {
         if event.specialKey == .delete || event.specialKey == .deleteForward {
             // ⌘⌫ retire de la bibliothèque ; Supprimer seul retire de la playlist (ou de la bibliothèque hors playlist).
             if event.modifierFlags.contains(.command) { onRemoveFromLibrary?() } else { onDelete?() }
         } else {
+            if event.specialKey == nil, event.modifierFlags.isDisjoint(with: [.command, .control]), event.characters?.isEmpty == false {
+                typedAt = event.timestamp
+            }
             super.keyDown(with: event)
         }
+    }
+
+    /// L'espace est Lecture / Pause dans une liste ; mais juste après une lettre, on tape un titre (« Morceau 7 ») :
+    /// elle fait partie de ce qu'on cherche, et la lecture ne s'arrête pas.
+    @MainActor static func isTypingTitle(_ event: NSEvent) -> Bool {
+        guard let table = NSApp.keyWindow?.firstResponder as? TrackTableView else { return false }
+        return event.timestamp - table.typedAt < 1
     }
 }
 
@@ -998,7 +1191,8 @@ final class ThemedHeaderCell: NSTableHeaderCell {
         let tableView = (controlView as? NSTableHeaderView)?.tableView
         let column = tableView?.tableColumns.firstIndex { $0.headerCell === self }
         var titleFrame = cellFrame.insetBy(dx: 4, dy: 0)
-        if let tableView, let column {
+        // Sans ligne, la place d'une cellule est vide : le titre garde alors celle de l'en-tête.
+        if let tableView, let column, tableView.numberOfRows > 0 {
             let header = tableView.headerView?.headerRect(ofColumn: column) ?? cellFrame
             let cell = tableView.frameOfCell(atColumn: column, row: 0)
             titleFrame.origin.x = cellFrame.minX + (cell.minX - header.minX)
@@ -1065,6 +1259,40 @@ final class RatingCellView: NSTableCellView {
         guard x >= 0, x < Self.slot * 5 else { return }
         let star = Int(x / Self.slot) + 1
         onRate?(star == rating ? 0 : star)
+    }
+}
+
+/// Le cœur d'un morceau (« J'adore » d'iTunes et de Musique) : plein s'il est aimé, vide sinon ; un clic l'inverse.
+final class LovedCellView: NSTableCellView {
+    var isLoved = false {
+        didSet { if isLoved != oldValue { needsDisplay = true } }
+    }
+    var onToggle: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        toolTip = String(localized: "Clic : aimer le morceau, ou ne plus l'aimer.")
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { needsDisplay = true }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let emphasized = backgroundStyle == .emphasized
+        let full = emphasized ? Theme.selectionText ?? Theme.ratingColor : Theme.ratingColor
+        let empty = emphasized ? Theme.selectionText ?? Theme.waitingTint : Theme.waitingTint
+        let heart = NSAttributedString(string: isLoved ? "♥" : "♡", attributes: [
+            .font: NSFont.systemFont(ofSize: 12), .foregroundColor: isLoved ? full : empty,
+        ])
+        let size = heart.size()
+        heart.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onToggle?()
     }
 }
 

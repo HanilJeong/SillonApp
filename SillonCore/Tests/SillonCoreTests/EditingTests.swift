@@ -43,8 +43,9 @@ struct EditingTests {
     }
 
     @Test func seulCeQuiVaDansLeFichierAttendUneEcriture() throws {
-        // La note ne vit que dans le catalogue : aucun fichier à réécrire.
-        try catalog.edit(rows: rows) { $0.rating = 5 }
+        // Les compteurs ne vivent que dans le catalogue : aucun fichier à réécrire. (La note, elle, va dans le fichier
+        // depuis la 1.2.)
+        try catalog.edit(rows: rows) { $0.playCount = 5; $0.skipCount = 2 }
         #expect(try catalog.pendingWrites().isEmpty)
 
         try catalog.edit(rows: [rows[1]]) { $0.genre = "Techno" }
@@ -71,6 +72,23 @@ struct EditingTests {
     @Test func lesChampsAEcrireSAdditionnentJusquALEcriture() throws {
         try catalog.edit(rows: [rows[0]]) { $0.genre = "Techno" }
         try catalog.edit(rows: [rows[0]]) { $0.trackCount = 12; $0.rating = 4 }
-        #expect(try catalog.pendingWrites()[rows[0]]?.fields == [.genre, .track])
+        #expect(try catalog.pendingWrites()[rows[0]]?.fields == [.genre, .track, .rating])
+    }
+}
+
+@Suite("Début et fin de lecture d'un morceau")
+struct TrackBoundsEditingTests {
+    @Test("Le début et la fin se gardent dans le catalogue, s'annulent, et ne s'écrivent jamais dans le fichier")
+    func gardesSansEcriture() throws {
+        let catalog = try Catalog.inMemory()
+        try catalog.replaceContents(with: Library(tracks: [Track(title: "A")], playlists: []))
+        let row = try #require(try catalog.trackRows(matching: TrackQuery(scope: .allTracks)).first)
+        let undo = try catalog.edit(rows: [row]) { $0.startTime = 12.5; $0.stopTime = 200 }
+        let track = try #require(try catalog.tracks(rows: [row])[row]?.track)
+        #expect(track.startTime == 12.5 && track.stopTime == 200)
+        #expect(try catalog.pendingWrites().isEmpty)
+        try catalog.restore(undo)
+        let restored = try #require(try catalog.tracks(rows: [row])[row]?.track)
+        #expect(restored.startTime == nil && restored.stopTime == nil)
     }
 }

@@ -43,9 +43,10 @@ extension LibraryModel {
         let locations = availableLocations
         // Les infos modifiées juste avant s'écrivent d'abord : jamais deux écritures à la fois dans un fichier.
         let pendingTags = tagTask
-        run(String(localized: "Pochette…"), { _ in
+        run(String(localized: "Pochette…"), { [catalog] _ in
             await pendingTags?.value
-            let report = CoverWriter.apply(jpeg, to: tracks, locations: locations)
+            let report = CoverWriter.apply(jpeg, to: tracks, locations: locations, catalog: catalog)
+            try? catalog.recordCover(tracks: report.writtenTracks)
             var problems: [String] = []
             if !report.unreachable.isEmpty {
                 problems.append(String(localized: "\(report.unreachable.count) morceaux sont sur un disque débranché : rebrancher le disque, puis recommencer."))

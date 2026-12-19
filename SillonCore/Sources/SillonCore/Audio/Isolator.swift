@@ -1,7 +1,7 @@
 import AudioToolbox
 import AVFoundation
 import os
-import Synchronization
+import CSillonDecode
 
 /// Le repère des paquets de son d'une platine, tenu sur le fil du son : il dit si un paquet est en cours de
 /// calcul, et l'heure du moteur à la fin du dernier paquet. Le fil principal peut ainsi lire la position d'une
@@ -9,49 +9,49 @@ import Synchronization
 /// comparer deux platines à l'échantillon près.
 final class RenderClock: Sendable {
     /// Impair pendant le calcul d'un paquet ; 0 tant que rien n'a été calculé.
-    private let sequence = Atomic<Int>(0)
-    private let time = Atomic<Int64>(0)
+    private let sequence = AtomicCounter()
+    private let time = AtomicCounter()
 
     /// Fil du son : le calcul d'un paquet commence (avant de demander le son en amont)…
     func begin() {
-        sequence.add(1, ordering: .sequentiallyConsistent)
+        sequence.add(1)
     }
 
     /// …et finit ; `end` est l'heure du moteur, en échantillons, à la fin du paquet.
     func finish(at end: Int64) {
-        time.store(end, ordering: .sequentiallyConsistent)
-        sequence.add(1, ordering: .sequentiallyConsistent)
+        time.store(end)
+        sequence.add(1)
     }
 
     /// Fil principal : lit `body` entre deux paquets, avec l'heure du moteur à laquelle la lecture vaut.
     /// `nil` si un paquet était en cours de calcul (réessayer), ou si rien n'a encore été calculé.
     func read<Value>(_ body: () -> Value) -> (value: Value, time: Int64)? {
-        let before = sequence.load(ordering: .sequentiallyConsistent)
+        let before = sequence.load()
         guard before > 0, before.isMultiple(of: 2) else { return nil }
         let value = body()
-        let time = time.load(ordering: .sequentiallyConsistent)
-        guard sequence.load(ordering: .sequentiallyConsistent) == before else { return nil }
+        let time = time.load()
+        guard sequence.load() == before else { return nil }
         return (value, time)
     }
 
     /// Vrai si rien n'a encore été calculé.
-    var isIdle: Bool { sequence.load(ordering: .sequentiallyConsistent) == 0 }
+    var isIdle: Bool { sequence.load() == 0 }
 
     /// Le nombre de paquets calculés ou en cours de calcul : le suivant portera ce numéro plus un.
-    var startedPackets: Int { (sequence.load(ordering: .sequentiallyConsistent) + 1) / 2 }
+    var startedPackets: Int { Int(sequence.load() + 1) / 2 }
 
     /// Fil du son, après `finish` : le numéro du paquet qui vient d'être calculé (le premier est le 1).
-    var finishedPackets: Int { sequence.load(ordering: .sequentiallyConsistent) / 2 }
+    var finishedPackets: Int { Int(sequence.load()) / 2 }
 }
 
 /// Les coupures du son d'une platine (pause, saut, changement de morceau), demandées par le fil principal et
 /// adoucies sur le fil du son : voir `IsolatorKernel.soften`.
 final class CutRequests: Sendable {
     /// Le nombre de coupures demandées.
-    let count = Atomic<UInt64>(0)
+    let count = AtomicCounter()
     /// La fin de la dernière coupure : son numéro (31 bits) puis le premier paquet de son (33 bits) où
     /// l'amont ne donne plus rien du son d'avant.
-    let cleared = Atomic<UInt64>(0)
+    let cleared = AtomicCounter()
 
     static func word(cut: UInt64, firstCleanPacket: Int) -> UInt64 {
         (cut & 0x7FFF_FFFF) << 33 | UInt64(firstCleanPacket) & 0x1_FFFF_FFFF
@@ -107,13 +107,13 @@ final class Isolator: @unchecked Sendable {
     /// L'amont (le lecteur, le son sous la main) va être coupé net : ce qui sort s'éteint en quelques
     /// millisecondes au lieu de claquer. À appeler juste avant la coupure, et `endCut` juste après.
     func beginCut() {
-        cuts.count.add(1, ordering: .sequentiallyConsistent)
+        cuts.count.add(1)
     }
 
     /// L'amont est coupé : à partir du prochain paquet de son, il ne reçoit plus rien du son d'avant.
     func endCut() {
-        let cut = cuts.count.load(ordering: .sequentiallyConsistent)
-        cuts.cleared.store(CutRequests.word(cut: cut, firstCleanPacket: clock.startedPackets + 1), ordering: .sequentiallyConsistent)
+        let cut = UInt64(bitPattern: cuts.count.load())
+        cuts.cleared.store(Int64(bitPattern: CutRequests.word(cut: cut, firstCleanPacket: clock.startedPackets + 1)))
     }
 
     var levels: Levels {
@@ -216,7 +216,7 @@ final class IsolatorKernel: @unchecked Sendable {
         lastFed.update(repeating: 0, count: Self.maxChannels)
         fadePosition = fadeLength
         isMuted = false
-        seenCuts = cuts.count.load(ordering: .sequentiallyConsistent)
+        seenCuts = UInt64(bitPattern: cuts.count.load())
     }
 
     /// Adoucit les coupures, sur place, avant les filtres. Arrêter un lecteur coupe le son net, en plein
@@ -228,7 +228,7 @@ final class IsolatorKernel: @unchecked Sendable {
     /// `packet` : le numéro du paquet de son en cours (celui de `RenderClock`).
     private func soften(_ channels: UnsafeMutableAudioBufferListPointer, frames: Int, packet: Int) {
         let count = min(channels.count, Self.maxChannels)
-        let requested = cuts.count.load(ordering: .sequentiallyConsistent)
+        let requested = UInt64(bitPattern: cuts.count.load())
         if requested != seenCuts {
             seenCuts = requested
             isCleared = false
@@ -240,7 +240,7 @@ final class IsolatorKernel: @unchecked Sendable {
         }
         if isMuted, !isCleared {
             // Le fil principal dit à partir de quel paquet l'amont ne reçoit plus rien du son d'avant.
-            let cleared = cuts.cleared.load(ordering: .sequentiallyConsistent)
+            let cleared = UInt64(bitPattern: cuts.cleared.load())
             if cleared >> 33 == seenCuts & 0x7FFF_FFFF, UInt64(packet) >= cleared & 0x1_FFFF_FFFF {
                 isCleared = true
                 settling = settleLength
@@ -413,4 +413,20 @@ final class IsolatorUnit: AUAudioUnit, @unchecked Sendable {
             return noErr
         }
     }
+}
+
+/// Un entier partagé entre le fil du son et le fil principal, lu et écrit sans verrou ni allocation.
+final class AtomicCounter: @unchecked Sendable {
+    private let value: UnsafeMutablePointer<Int64>
+
+    init() {
+        value = .allocate(capacity: 1)
+        value.initialize(to: 0)
+    }
+
+    deinit { value.deallocate() }
+
+    func load() -> Int64 { sillon_atomic_load(value) }
+    func store(_ newValue: Int64) { sillon_atomic_store(value, newValue) }
+    func add(_ delta: Int64) { sillon_atomic_add(value, delta) }
 }

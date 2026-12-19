@@ -25,7 +25,11 @@ struct SettingsView: View {
     }
 
     @AppStorage(UpdateCheck.enabledKey) private var checksForUpdates = true
+    @AppStorage(UpdateCheck.installsAutomaticallyKey) private var installsUpdatesAutomatically = false
     @AppStorage("originalFolder") private var originalFolder = ""
+    /// La hauteur de l'écran utilisable, moins la barre de titre et une marge.
+    private static var maxHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 60 }
+
     var body: some View {
         Form {
             Section {
@@ -53,8 +57,17 @@ struct SettingsView: View {
             if let library { librarySection(library) }
             Section("Mises à jour") {
                 Toggle("Rechercher les mises à jour au lancement", isOn: $checksForUpdates)
-                Text("Une fois par jour, Sillon demande à GitHub le numéro de sa dernière version. Rien d'autre n'est envoyé, et rien ne s'installe tout seul.")
+                Toggle("Installer les mises à jour sans demander", isOn: $installsUpdatesAutomatically)
+                    .disabled(!checksForUpdates)
+                Text("Une fois par jour, Sillon demande à GitHub le numéro de sa dernière version. Rien d'autre n'est envoyé.")
                     .foregroundStyle(.secondary)
+                if installsUpdatesAutomatically && checksForUpdates {
+                    Text("Une nouvelle version s'installe au lancement, puis Sillon se relance. Jamais pendant la lecture ni pendant une opération longue : Sillon demande alors, comme d'habitude.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Sillon demande avant d'installer une nouvelle version.")
+                        .foregroundStyle(.secondary)
+                }
             }
             Section("Apparence") {
                 Picker("Thème", selection: $theme) {
@@ -94,6 +107,9 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .themed { $0.scrollContentBackground(.hidden).background(Color(nsColor: Theme.panel)) }
         .frame(width: 460)
+        // La fenêtre prend la hauteur de son contenu, sans dépasser l'écran : avec Soulseek activé, la
+        // liste devient plus haute que certains écrans, et le formulaire défile alors dans la fenêtre.
+        .frame(maxHeight: Self.maxHeight)
         .fixedSize()
         .alert("Relancer Sillon pour appliquer le thème ?", isPresented: $asksThemeRelaunch) {
             Button("Relancer") { AppLanguage.relaunch() }

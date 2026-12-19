@@ -12,7 +12,14 @@ struct PlayerBar: View {
     var body: some View {
         HStack(spacing: 16) {
             nowPlaying
-                .frame(width: 250, alignment: .leading)
+                // Se réduit dans une fenêtre étroite (jusqu'à la pochette seule) plutôt que de pousser la barre hors de la fenêtre.
+                .frame(minWidth: Theme.playerCoverSize, idealWidth: 250, maxWidth: 250, alignment: .leading)
+                .contextMenu {
+                    if player.current != nil {
+                        Toggle("Arrêter après ce morceau", isOn: Binding(get: { player.stopAfter.isArmed },
+                                                                        set: { _ in player.toggleStopAfterCurrent() }))
+                    }
+                }
             transport
             scrubber
             volume
@@ -65,7 +72,7 @@ struct PlayerBar: View {
                 .frame(width: Theme.playerCoverSize, height: Theme.playerCoverSize)
                 .contentShape(Rectangle())
                 .onTapGesture { if let row = player.currentRow { player.library?.showAlbum(containing: row) } }
-                .pointerStyle(player.current == nil ? nil : .link)
+                .linkCursor(player.current != nil)
                 .help(player.current == nil ? "" : String(localized: "Aller à l'album"))
             if let track = player.current {
                 VStack(alignment: .leading, spacing: 1) {
@@ -109,7 +116,7 @@ struct PlayerBar: View {
             let duration = player.duration
             let position = draggedPosition ?? player.position
             HStack(spacing: 8) {
-                Text(Self.timeText(position))
+                Self.timeLabel(Self.timeText(position), widest: Self.timeText(duration), alignment: .trailing)
                 if let waveform = player.waveform, duration > 0 {
                     WaveformScrubber(waveform: waveform, progress: position / duration) { fraction, isDone in
                         draggedPosition = fraction * duration
@@ -127,7 +134,7 @@ struct PlayerBar: View {
                     }
                     .controlSize(.small)
                 }
-                Text("-" + Self.timeText(duration - position))
+                Self.timeLabel("-" + Self.timeText(duration - position), widest: "-" + Self.timeText(duration), alignment: .leading)
             }
             .monospacedDigit()
             .font(.callout)
@@ -146,12 +153,20 @@ struct PlayerBar: View {
         }
     }
 
-    private static func repeatHelp(_ mode: RepeatMode) -> LocalizedStringKey {
+    static func repeatHelp(_ mode: RepeatMode) -> LocalizedStringKey {
         switch mode {
         case .off: "Tout répéter"
         case .all: "Répéter le morceau"
         case .one: "Ne plus répéter"
         }
+    }
+
+    /// Un temps qui garde la largeur du plus long temps du morceau. Sans cela, la barre change de largeur
+    /// dès qu'un temps gagne ou perd un chiffre (9:59 → 10:00, 59:59 → 1:00:00).
+    static func timeLabel(_ text: String, widest: String, alignment: Alignment) -> some View {
+        Text(widest)
+            .hidden()
+            .overlay(alignment: alignment) { Text(text).fixedSize() }
     }
 
     static func timeText(_ time: TimeInterval) -> String {
@@ -166,6 +181,8 @@ struct PlayerBar: View {
 private struct QueueList: View {
     let player: PlayerModel
     @State private var tracks: [Track] = []
+    /// Le moment du dernier saut : le second clic d'un double-clic tomberait sur la ligne qui vient de remonter.
+    @State private var jumpedAt = Date.distantPast
     /// On n'affiche que le début de la file : elle peut contenir toute la bibliothèque.
     private static let limit = 100
 
@@ -187,20 +204,21 @@ private struct QueueList: View {
             } else {
                 List {
                     ForEach(Array(tracks.enumerated()), id: \.offset) { offset, track in
-                        Button {
-                            player.jump(toUpcoming: offset)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(track.title)
-                                Text(track.artist ?? "")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .font(.callout)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                        // Pas un bouton : il garderait le clic pour lui et la ligne ne se glisserait plus.
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(track.title)
+                            Text(track.artist ?? "")
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
+                        .font(.callout)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            guard Date().timeIntervalSince(jumpedAt) > NSEvent.doubleClickInterval else { return }
+                            jumpedAt = Date()
+                            player.jump(toUpcoming: offset)
+                        }
                         .contextMenu {
                             Button("Retirer") { player.removeUpcoming(at: IndexSet(integer: offset)) }
                         }
@@ -212,8 +230,14 @@ private struct QueueList: View {
             }
         }
         .frame(width: 320, height: 380)
-        .task(id: player.queue) {
+        // La file change, ou ses morceaux (titre, artiste modifiés, annulés ou rétablis : manche 5, tour 1049).
+        .task(id: Key(queue: player.queue, content: player.library?.contentVersion ?? 0)) {
             tracks = player.upcoming(limit: Self.limit)
         }
+    }
+
+    private struct Key: Equatable {
+        var queue: PlayQueue
+        var content: Int
     }
 }

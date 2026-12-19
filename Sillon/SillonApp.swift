@@ -29,7 +29,7 @@ struct SillonApp: App {
                 switch model {
                 case .success(let model):
                     ContentView(model: model)
-                        .task { await UpdateCheck.checkAtLaunch() }
+                        .task { await UpdateCheck.checkAtLaunch(model: model) }
                 case .failure(let error):
                     ContentUnavailableView {
                         Label("Bibliothèque illisible", systemImage: "exclamationmark.triangle")
@@ -40,20 +40,32 @@ struct SillonApp: App {
                             NSWorkspace.shared.activateFileViewerSelecting([LibraryModel.catalogFolder])
                         }
                     }
+                    .frame(minWidth: 900, minHeight: 550)
                 }
             }
-            .frame(minWidth: 900, minHeight: 550)
             .tint(Theme.controlTint)
             .fontDesign(Theme.fontDesign)
             .themedButtons()
         }
         // Le visualiseur, dans sa propre fenêtre : on la place où on veut, ou on la passe en plein écran.
         Window("Visualiseur", id: VisualizerWindow.id) {
-            if let player = (try? model.get())?.player { VisualizerWindow(player: player) }
+            Group {
+                if let player = (try? model.get())?.player { VisualizerWindow(player: player) }
+            }
+            .notRestorable()
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 640, height: 360)
-        .restorationBehavior(.disabled)
+        .commandsRemoved()
+        // Le mini lecteur : une petite fenêtre flottante, la pochette ou le visualiseur avec les commandes au survol.
+        Window("Mini lecteur", id: MiniPlayerWindow.id) {
+            Group {
+                if let player = (try? model.get())?.player { MiniPlayerWindow(player: player) }
+            }
+            .notRestorable()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 220, height: 220)
         .commandsRemoved()
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -80,6 +92,13 @@ struct SillonApp: App {
                 Button("Venir d'un autre logiciel…") {
                     (try? model.get())?.isShowingSourceImport = true
                 }
+                Button("Sauvegarder la bibliothèque…") {
+                    (try? model.get())?.backupSheet = .save
+                }
+                Button("Restaurer…") {
+                    (try? model.get())?.backupSheet = .restore
+                }
+                .disabled((try? model.get())?.isReadOnly ?? true)
                 Divider()
                 Button("Retrouver les fichiers de la bibliothèque…") {
                     (try? model.get())?.chooseLibraryCopy()
@@ -91,6 +110,12 @@ struct SillonApp: App {
                 .disabled(isLibraryEmpty)
                 Divider()
                 if let model = try? model.get() { DeviceSyncMenuButton(model: model) }
+                if let model = try? model.get() { DiscBurnMenuButton(model: model) }
+                if let model = try? model.get() { FileChangesMenuButton(model: model) }
+                Button("Écrire les infos DJ dans les fichiers…") {
+                    (try? model.get())?.writeDJInfoToFiles()
+                }
+                .disabled(isLibraryEmpty || ((try? model.get())?.isReadOnly ?? true))
                 Button("Convertir des fichiers…") {
                     (try? model.get())?.chooseFilesToConvert()
                 }
@@ -102,18 +127,27 @@ struct SillonApp: App {
                 Button("Afficher le dossier « À importer »") {
                     (try? model.get())?.revealInboxFolder()
                 }
+                Button("Mettre à jour le fichier XML pour rekordbox / Traktor") {
+                    (try? model.get())?.writeBridgeNow()
+                }
                 Button("Afficher le fichier XML pour rekordbox / Traktor") {
                     (try? model.get())?.revealBridgeFile()
                 }
             }
+            // Pas de livre d'aide (« Aide Sillon » n'ouvrait qu'une alerte vide, manche 5, tour 1039) : le menu Aide mène
+            // à la page de Sillon sur hanil.garden, où sont les questions fréquentes, et garde la recherche dans les menus.
+            CommandGroup(replacing: .help) {
+                Link("Aide et questions fréquentes de Sillon", destination: URL(string: "https://hanil.garden/sillon")!)
+            }
             CommandGroup(replacing: .appInfo) {
                 AboutMenuButton()
-                UpdateMenuButton()
+                UpdateMenuButton(model: try? model.get())
                 LicensesMenuButton()
             }
             CommandGroup(before: .toolbar) {
                 if let player = (try? model.get())?.player {
                     VisualizerWindowButton(player: player)
+                    MiniPlayerWindowButton(player: player)
                     Toggle("Mini visualiseur", isOn: Binding(get: { player.showsMiniVisualizer },
                                                              set: { player.showsMiniVisualizer = $0 }))
                     VisualizerStylePicker(player: player)
@@ -126,6 +160,7 @@ struct SillonApp: App {
                 if let player = (try? model.get())?.player {
                     Button(player.isEqualizerShown ? "Masquer l'égaliseur" : "Afficher l'égaliseur") { player.isEqualizerShown.toggle() }
                         .keyboardShortcut("e", modifiers: [.command, .option])
+                    GraphicEqualizerWindowButton()
                     Divider()
                 }
             }
@@ -156,7 +191,7 @@ struct SillonApp: App {
                 // Sans aucun morceau, ces commandes ne peuvent rien faire.
                 Group {
                     Button("Lire les informations") {
-                        if let model = try? model.get() { model.showInfo(of: model.selectedTrackRows()) }
+                        (try? model.get())?.showInfoFromMenu()
                     }
                     .keyboardShortcut("i")
                     Button("Spectrogramme") {
@@ -182,6 +217,9 @@ struct SillonApp: App {
                     Button("Chercher la pochette…") {
                         if let model = try? model.get() { model.searchCover(for: model.selectedTrackRows()) }
                     }
+                    Button("Nettoyer les tags…") {
+                        if let model = try? model.get() { model.requestCleanup(of: model.selectedTrackRows()) }
+                    }
                     Button("Aller au morceau en cours") { (try? model.get())?.goToCurrentTrack() }
                         .keyboardShortcut("l")
                     Button("Charger sur la platine A") {
@@ -203,12 +241,17 @@ struct SillonApp: App {
             }
             CommandMenu("Commandes") {
                 let player = (try? model.get())?.player
-                Button("Lecture / Pause") { player?.togglePlayPause() }
+                Button("Lecture / Pause") { (try? model.get())?.playOrPause() }
                     .keyboardShortcut(.space, modifiers: [])
                 Button("Suivant") { player?.next() }
                     .keyboardShortcut(.rightArrow, modifiers: .command)
                 Button("Précédent") { player?.previous() }
                     .keyboardShortcut(.leftArrow, modifiers: .command)
+                if let player {
+                    Toggle("Arrêter après ce morceau", isOn: Binding(get: { player.stopAfter.isArmed },
+                                                                    set: { _ in player.toggleStopAfterCurrent() }))
+                        .disabled(player.current == nil)
+                }
                 Divider()
                 if let player {
                     Toggle("Lecture aléatoire", isOn: Binding(get: { player.isShuffled }, set: { player.isShuffled = $0 }))
@@ -218,27 +261,71 @@ struct SillonApp: App {
         }
         // Les composants tiers et leurs licences.
         Window("À propos de Sillon", id: AboutView.id) {
-            AboutView().tint(Theme.controlTint).fontDesign(Theme.fontDesign)
+            Group {
+                AboutView().tint(Theme.controlTint).fontDesign(Theme.fontDesign)
+            }
+            .notRestorable()
         }
         .windowResizability(.contentSize)
-        .restorationBehavior(.disabled)
         .commandsRemoved()
         Window("Licences", id: LicensesView.id) {
-            LicensesView().tint(Theme.controlTint).fontDesign(Theme.fontDesign)
+            Group {
+                LicensesView().tint(Theme.controlTint).fontDesign(Theme.fontDesign)
+            }
+            .notRestorable()
         }
         .windowResizability(.contentMinSize)
-        .restorationBehavior(.disabled)
         .commandsRemoved()
         // La synchronisation d'un baladeur se suit ici, pendant que l'app reste utilisable.
         Window("Appareil", id: DeviceSyncWindow.id) {
-            if let model = try? model.get() { DeviceSyncWindow(model: model).tint(Theme.controlTint).fontDesign(Theme.fontDesign).themedButtons() }
+            Group {
+                if let model = try? model.get() { DeviceSyncWindow(model: model).tint(Theme.controlTint).fontDesign(Theme.fontDesign).themedButtons().themedCheckboxes() }
+            }
+            .notRestorable()
         }
         .windowResizability(.contentSize)
-        .restorationBehavior(.disabled)
+        .commandsRemoved()
+        // La gravure d'un CD : sa fenêtre à part (un disque vierge n'est pas un appareil).
+        Window("Graver un CD", id: DiscBurnWindow.id) {
+            Group {
+                if let model = try? model.get() { DiscBurnWindow(model: model).tint(Theme.controlTint).fontDesign(Theme.fontDesign).themedButtons().themedCheckboxes() }
+            }
+            .notRestorable()
+        }
+        .windowResizability(.contentSize)
+        .commandsRemoved()
+        // L'égaliseur graphique à dix bandes du lecteur, dans sa propre fenêtre, comme dans iTunes.
+        Window("Égaliseur graphique", id: GraphicEqualizerWindow.id) {
+            Group {
+                if let player = (try? model.get())?.player {
+                    GraphicEqualizerWindow(player: player).tint(Theme.controlTint).fontDesign(Theme.fontDesign).themedButtons().themedCheckboxes()
+                }
+            }
+            .notRestorable()
+        }
+        .windowResizability(.contentSize)
+        .commandsRemoved()
+        // Les fichiers modifiés dans un autre logiciel : à régler quand on veut, pendant que l'app reste utilisable.
+        Window("Fichiers modifiés ailleurs", id: FileChangesWindow.id) {
+            Group {
+                if let model = try? model.get() { FileChangesWindow(model: model).tint(Theme.controlTint).fontDesign(Theme.fontDesign).themedButtons().themedCheckboxes() }
+            }
+            .notRestorable()
+        }
+        .windowResizability(.contentMinSize)
+        .commandsRemoved()
+        // Le nettoyage des tags : aperçu avant / après, puis une seule modification annulable.
+        Window("Nettoyer les tags", id: TagCleanupWindow.id) {
+            Group {
+                if let model = try? model.get() { TagCleanupWindow(model: model).tint(Theme.controlTint).fontDesign(Theme.fontDesign).themedButtons().themedCheckboxes() }
+            }
+            .notRestorable()
+        }
+        .windowResizability(.contentMinSize)
         .commandsRemoved()
         // Réglages… (⌘,) : la langue, le thème et l'accès des IA.
         Settings {
-            SettingsView(library: try? model.get()).tint(Theme.controlTint).fontDesign(Theme.fontDesign).themedButtons()
+            SettingsView(library: try? model.get()).tint(Theme.controlTint).fontDesign(Theme.fontDesign).themedButtons().themedCheckboxes()
         }
     }
 }

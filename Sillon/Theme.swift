@@ -50,7 +50,9 @@ private struct Palette {
     var titleInk: Int
     /// La couleur des repères vivants : morceau joué, forme d'onde, boutons allumés.
     var accent: Int
-    /// Les commandes du système (bouton par défaut, interrupteurs), avec un texte blanc lisible.
+    /// Les commandes du système (menus déroulants, boutons radio, curseurs). Claire : sur macOS 26, un menu
+    /// déroulant d'une fenêtre au premier plan prend cette teinte pour son texte, et une teinte sombre le
+    /// faisait paraître désactivé. Pas la couleur vive : il la veut pour les sélections, pas pour les boutons.
     var controlTint: Int
     var waiting: Int
     var waveformRemaining: Int
@@ -68,23 +70,23 @@ private struct Palette {
     /// L'arrondi des boutons : franc en Mode texte, comme les cadres du DOS.
     var buttonRadius: CGFloat
 
-    /// Studio : des gris neutres, et l'ambre pour ce qui est vivant.
+    /// Studio : des gris neutres, et l'ambre pour ce qui est vivant ou choisi (icônes de gauche, sélections).
     static let studio = Palette(
         chrome: 0x1A1A1A, panel: 0x202020, surface: 0x161616, alternateRow: 0x1C1C1C, bar: 0x262626,
-        tableHeader: 0x262626, line: 0x333333, selection: 0x454545, inactiveSelection: 0x363636, selectionText: nil,
+        tableHeader: 0x262626, line: 0x333333, selection: 0x6E5122, inactiveSelection: 0x3E3322, selectionText: nil,
         ink: 0xECECEC, ink2: 0xA8A8A8, ink3: 0x878787, titleInk: 0xA8A8A8, accent: 0xFFB547,
-        controlTint: 0x5A5A5A, waiting: 0x6A6A6A, waveformRemaining: 0x4A4A4A,
+        controlTint: 0xD8D8D8, waiting: 0x6A6A6A, waveformRemaining: 0x4A4A4A,
         statusBackground: nil, statusText: nil,
         button: 0x333333, buttonHover: 0x3D3D3D, buttonPressed: 0x4A4A4A, buttonBorder: 0x454545, buttonText: 0xECECEC,
         prominent: 0xFFB547, prominentHover: 0xFFC56E, prominentText: 0x1A1A1A,
-        buttonDisabled: 0x232323, buttonDisabledText: 0x6A6A6A, sidebarIcon: 0xA8A8A8, buttonRadius: 5)
+        buttonDisabled: 0x232323, buttonDisabledText: 0x6A6A6A, sidebarIcon: 0xFFB547, buttonRadius: 5)
 
     /// Mode texte : les 16 couleurs d'un écran VGA. Fond bleu, sélection cyan en texte noir, titres jaunes.
     static let textMode = Palette(
         chrome: 0x000080, panel: 0x0000A8, surface: 0x0000A8, alternateRow: 0x0A0AB8, bar: 0x000080,
         tableHeader: 0x0000A8, line: 0xA8A8A8, selection: 0x00A8A8, inactiveSelection: 0x000060, selectionText: 0x000000,
         ink: 0xFCFCFC, ink2: 0xA8A8A8, ink3: 0x9C9CFF, titleInk: 0xFCFC54, accent: 0xFCFC54,
-        controlTint: 0x008080, waiting: 0x7C7CD8, waveformRemaining: 0x5454FC,
+        controlTint: 0xFCFCFC, waiting: 0x7C7CD8, waveformRemaining: 0x5454FC,
         statusBackground: 0x00A8A8, statusText: 0x000000,
         button: 0xA8A8A8, buttonHover: 0xFCFCFC, buttonPressed: 0x54FCFC, buttonBorder: 0x000000, buttonText: 0x000000,
         prominent: 0x00A8A8, prominentHover: 0x54FCFC, prominentText: 0x000000,
@@ -249,6 +251,52 @@ struct ThemedToggleButtonStyle: ToggleStyle {
     }
 }
 
+/// Une case à cocher d'un thème maison. Celle de macOS, gris foncé sur fond gris foncé, a l'air
+/// désactivée même quand elle répond : ici une case vide garde un contour clair, une case cochée est
+/// pleine et claire (pas dans la couleur vive : il la veut pour les sélections, pas pour les boutons),
+/// et seule une case désactivée est éteinte.
+struct ThemedCheckboxStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ThemedCheckbox(configuration: configuration)
+    }
+}
+
+private struct ThemedCheckbox: View {
+    let configuration: ToggleStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 6) {
+                let shape = RoundedRectangle(cornerRadius: min(Theme.buttonRadius, 3))
+                shape.fill(fill)
+                    .overlay(shape.strokeBorder(border, lineWidth: 1))
+                    .overlay {
+                        if configuration.isOn {
+                            Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy))
+                                .foregroundStyle(isEnabled ? Color(nsColor: Theme.surface) : Theme.buttonDisabledText)
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                configuration.label
+                    .foregroundStyle(isEnabled ? Color(nsColor: Theme.primaryText) : Theme.buttonDisabledText)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var fill: Color {
+        guard isEnabled else { return Theme.buttonDisabled }
+        return Color(nsColor: configuration.isOn ? Theme.primaryText : Theme.surface)
+    }
+
+    private var border: Color {
+        guard isEnabled else { return Color(nsColor: Theme.line) }
+        return configuration.isOn ? .clear : Color(nsColor: Theme.secondaryText)
+    }
+}
+
 private struct ThemedButtonBody<Label: View>: View {
     let label: Label
     let isPressed: Bool
@@ -286,7 +334,13 @@ extension View {
     /// Le contenu d'une feuille ou d'une bulle : les boutons du thème, sur un fond plein (celui de macOS
     /// est translucide). Rien ne change en Classique.
     func themedSheet() -> some View {
-        themedButtons().themed { $0.presentationBackground(Color(nsColor: Theme.panel)) }
+        themedButtons().themedCheckboxes().themed { $0.presentationBackground(Color(nsColor: Theme.panel)) }
+    }
+
+    /// Les cases à cocher de cette vue prennent le style du thème (rien ne change en Classique). Pas sur
+    /// une vue qui porte des menus : une case de menu doit rester celle de macOS.
+    func themedCheckboxes() -> some View {
+        themed { $0.toggleStyle(ThemedCheckboxStyle()) }
     }
 
     /// Le bouton par défaut (Entrée) dans la couleur vive du thème (rien ne change en Classique).

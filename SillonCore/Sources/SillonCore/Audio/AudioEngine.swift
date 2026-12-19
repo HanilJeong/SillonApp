@@ -25,6 +25,9 @@ public final class AudioEngine {
     private var decks: [Deck] = []
     private var meter: AudioMeter?
     let isOffline: Bool
+    /// Tests seulement : hors ligne, la platine passe quand même par le fil qui décode d'avance (`DeckFeeder`),
+    /// comme sur la carte son, pour vérifier au son près ce qu'il programme (la lecture sans blanc).
+    var feedsOffline = false
 
     public init(mode: Mode = .device) {
         switch mode {

@@ -398,14 +398,16 @@ struct TagWriterTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = try Self.copyOfFixture("traktor.wav", in: folder)
         let original = try Data(contentsOf: file)
-        let info = try #require(original.range(of: Data("LIST".utf8))).lowerBound
-        let size = Int(original[info + 4]) | Int(original[info + 5]) << 8 | Int(original[info + 6]) << 16
-        let block = original[info..<(info + 8 + size)]
+        let nitr = try #require(original.range(of: Data("NITR".utf8))).lowerBound
+        let block = original[nitr..<(nitr + 8 + 64)]
 
         try TagWriter.write(Self.changedTrack, to: file)
 
-        // Le bloc INFO est resté tel quel, à l'octet près ; les nouvelles infos sont dans le bloc ID3.
-        #expect(try Data(contentsOf: file).range(of: block) != nil)
+        // Les données de Traktor (NITR) sont restées telles quelles, à l'octet près ; le texte du bloc INFO, que lit
+        // rekordbox, suit les nouvelles infos, comme le bloc ID3.
+        let written = try Data(contentsOf: file)
+        #expect(written.range(of: block) != nil)
+        #expect(written.range(of: Data("ISFT".utf8)) != nil)
         let track = try await TagReader.read(file)
         #expect(track.title == Self.changedTrack.title)
         #expect(track.artist == Self.changedTrack.artist)
@@ -426,5 +428,116 @@ struct TagWriterTests {
         let track = try await TagReader.read(file)
         #expect(track.title == Self.changedTrack.title)
         #expect(track.genre == Self.changedTrack.genre)
+    }
+
+    @Test("BPM, tonalité, note, cœur, remixeur, invités, version, paroles et champs à soi s'écrivent et se relisent", arguments: formats)
+    func ecritLesInfosDeLa12(name: String) async throws {
+        let folder = try Self.scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try Self.copyOfFixture(name, in: folder)
+        let samplesBefore = try Self.samples(of: file)
+        var track = try await TagReader.read(file)
+        let lyricsBefore = track.lyrics
+        track.rating = 4
+        track.isLoved = true
+        track.remixer = "Lua"
+        track.featuring = "Yeshe"
+        track.mixName = "Extended Mix"
+        track.lyrics = "Première ligne\nDeuxième ligne"
+        track.customFields = ["Énergie": "8"]
+        let key = MusicalKey(tonic: 6, isMinor: true)
+        try TagWriter.write(track, fields: .everything.subtracting(.all), bpm: 123.6, key: key, customNames: ["Énergie", "Salle"], to: file)
+
+        let properties = TagWriter.properties(of: file)
+        #expect(properties["BPM"] == "124")
+        #expect(properties["INITIALKEY"] == "F#m")
+        let read = try await TagReader.read(file)
+        #expect(read.remixer == "Lua" && read.mixName == "Extended Mix")
+        // Un WMA n'a pas de nom pour la note, le cœur, les invités ni les champs à soi : ils restent dans le catalogue.
+        if name != "tags.wma" {
+            let simple = ["tags.flac", "tags.ogg", "tags.opus", "tags.wv"].contains(name)
+            #expect(properties[simple ? "ENERGIE" : "ÉNERGIE"] == "8")
+            #expect(read.rating == 4 && read.isLoved && read.featuring == "Yeshe")
+        }
+        // Les paroles ne vont pas dans un M4A (rekordbox les montrerait comme « Lyricist ») : il garde les siennes.
+        let isM4A = name.hasSuffix(".m4a")
+        #expect(read.lyrics == (isM4A ? lyricsBefore : "Première ligne\nDeuxième ligne"))
+        // Le son ne bouge pas.
+        #expect(try Self.samples(of: file) == samplesBefore)
+
+        // Tout vider retire les tags.
+        var emptied = track
+        emptied.rating = 0
+        emptied.isLoved = false
+        emptied.remixer = nil
+        emptied.featuring = nil
+        emptied.mixName = nil
+        emptied.lyrics = nil
+        emptied.customFields = [:]
+        try TagWriter.write(emptied, fields: .everything.subtracting(.all), customNames: ["Énergie"], to: file)
+        let cleared = TagWriter.properties(of: file)
+        for key in ["REMIXER", "SUBTITLE", "FEATURING", "LYRICS", "LOVED", "ÉNERGIE", "ENERGIE", "RATING"] {
+            #expect(cleared[key] == nil, "\(key) reste dans \(name)")
+        }
+        // Sauf le BPM et la tonalité : Sillon n'efface jamais ceux qu'il n'a pas (analyse ratée, autre logiciel).
+        if properties["BPM"] != nil { #expect(cleared["BPM"] == properties["BPM"]) }
+        #expect((cleared["POPM"].flatMap(Int.init) ?? 0) == 0)
+    }
+
+    @Test func unWAVQuiNAvaitQueSonBlocINFOGardeSonTitrePourLesAutresLogiciels() throws {
+        let folder = try Self.scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try Self.copyOfFixture("info.wav", in: folder)
+        let before = TagWriter.properties(of: file)
+        #expect(before["TITLE"] != nil)
+        try TagWriter.write(Track(title: "-"), fields: .bpm, bpm: 120, to: file)
+        let after = TagWriter.properties(of: file)
+        #expect(after["TITLE"] == before["TITLE"] && after["ALBUM"] == before["ALBUM"] && after["BPM"] == "120")
+    }
+
+    /// rekordbox ne lit que le bloc INFO d'un WAV : un WAV qui n'en avait pas en reçoit un, avec le titre.
+    @Test func unWAVSansBlocINFOEnRecoitUnPourRekordbox() throws {
+        let folder = try Self.scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Un WAV tout neuf, sans aucun tag, fait par macOS à partir d'un AIFF.
+        let file = folder.appending(path: "nu.wav")
+        let convert = Process()
+        convert.executableURL = URL(filePath: "/usr/bin/afconvert")
+        convert.arguments = ["-f", "WAVE", "-d", "LEI16", try TagReaderTests.fixture("id3.aiff").path, file.path]
+        try convert.run()
+        convert.waitUntilExit()
+        #expect(try Data(contentsOf: file).range(of: Data("INFO".utf8)) == nil)
+        var track = Track(title: "Titre pour rekordbox")
+        track.artist = "Artiste INFO"
+        try TagWriter.write(track, fields: [.title, .artist], to: file)
+        let bytes = try Data(contentsOf: file)
+        #expect(bytes.range(of: Data("INAM".utf8)) != nil && bytes.range(of: Data("Titre pour rekordbox".utf8)) != nil)
+        #expect(bytes.range(of: Data("IART".utf8)) != nil)
+        #expect(TagWriter.properties(of: file)["TITLE"] == "Titre pour rekordbox")
+    }
+
+    /// Un WAV passé par Traktor : son bloc INFO porte « NITR ». Le titre y change, NITR reste à l'octet près.
+    @Test func leBlocINFODUnWAVDeTraktorSuitLeTitreEtGardeNITR() throws {
+        let folder = try Self.scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try Self.copyOfFixture("traktor.wav", in: folder)
+        func nitr(_ data: Data) -> Data? {
+            guard let start = data.range(of: Data("NITR".utf8))?.lowerBound else { return nil }
+            let size = Int(data[start + 4 ..< start + 8].withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian)
+            return data[start ..< start + 8 + size]
+        }
+        let before = try Data(contentsOf: file)
+        let kept = try #require(nitr(before))
+        var track = Track(title: "Titre rekordbox")
+        track.artist = "Artiste é"
+        try TagWriter.write(track, fields: [.title, .artist], to: file)
+        let after = try Data(contentsOf: file)
+        #expect(nitr(after) == kept)
+        #expect(after.range(of: Data("INAM".utf8)) != nil && after.range(of: Data("Titre rekordbox".utf8)) != nil)
+        #expect(after.range(of: Data("Artiste é".utf8)) != nil)
+        #expect(TagWriter.properties(of: file)["TITLE"] == "Titre rekordbox")
+        // La taille annoncée par l'en-tête RIFF est juste.
+        let riff = Int(after[4 ..< 8].withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian)
+        #expect(riff + 8 == after.count)
     }
 }

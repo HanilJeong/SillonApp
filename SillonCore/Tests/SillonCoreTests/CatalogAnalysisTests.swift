@@ -34,6 +34,8 @@ struct CatalogAnalysisTests {
         let b = try catalog.add(second, file: FileReference(locationID: location.id, path: "Musique/b.mp3"))
         #expect(try catalog.totalDuration(ofRows: [a, b]) == 300.5)
         #expect(try catalog.totalDuration(ofRows: [a, rows[0]]) == 200)
+        // Le même morceau deux fois dans une playlist compte deux fois.
+        #expect(try catalog.totalDuration(ofRows: [b, a, b]) == 401)
     }
 
     @Test func lesMorceauxAAnalyserSontLesPlusRecentsDAbord() throws {
@@ -179,5 +181,14 @@ struct CatalogAnalysisTests {
         query.sortKey = .key
         query.ascending = true
         #expect(try catalog.trackRows(matching: query) == [rows[0], rows[2], rows[1]])
+    }
+
+    @Test func uneAnalyseNArrivePasSurUneLigneDevenueUnAutreMorceau() throws {
+        let other = Track(title: "Autre")
+        try catalog.saveAnalysis(analysis(bpm: 120, key: nil), row: rows[0], ifTrack: other.id)
+        #expect(try catalog.isAnalyzed(row: rows[0]) == false)
+        let own = try #require(try catalog.tracks(rows: [rows[0]])[rows[0]]).track.id
+        try catalog.saveAnalysis(analysis(bpm: 120, key: nil), row: rows[0], ifTrack: own)
+        #expect(try catalog.isAnalyzed(row: rows[0]))
     }
 }
